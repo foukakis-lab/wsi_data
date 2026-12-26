@@ -287,6 +287,18 @@ class TestRejectedTiles(unittest.TestCase):
         self.assertEqual(Single_WSI_Dataset.collate_fn(rejected), [])
 
 
+class TestTissuePercentage(unittest.TestCase):
+    def test_only_fractions(self) -> None:
+        for limit in (50, 1.01, -0.1, float("nan")):
+            for limits, multires in ((limit, False), ({"target": 0.5, "context": limit}, True)):
+                with self.subTest(limits=limits), self.assertRaisesRegex(ValueError, "fraction from 0 to 1"):
+                    make(None, multires, tissue_percentage=limits)
+        for limit in (None, 0, 0.5, 1, np.float32(0.5)):
+            for limits, multires in ((limit, False), ({"target": 0.5, "context": limit}, True)):
+                with self.subTest(limits=limits):
+                    self.assertEqual(make(None, multires, tissue_percentage=limits).tissue_percentage, limits)
+
+
 class TestOneSpacingOfAMultiresolutionFile(unittest.TestCase):
     def test_items_equal_the_single_resolution_file(self) -> None:
         for spacing in (0.5, {"target": 0.5}, {"target": 0.5, "context": None}):

@@ -65,6 +65,26 @@ class TestItems(unittest.TestCase):
             self.assertEqual(images[key].dtype, torch.float32)
             np.testing.assert_array_equal(np.rint(images[key].numpy() * 255), expected)
 
+    def test_all_columns_need_one_row_for_each_image(self) -> None:
+        with h5py.File(Path(self.data_dir) / "tiles.h5", "a") as f:
+            for rows in (2, 4):
+                f[f"x_{rows}"] = np.zeros((rows, 6, 4, 3), np.uint8)
+                f[f"y_{rows}"] = np.zeros((rows, 6, 4), np.uint8)
+        for rows in (2, 4):
+            for columns, name, settings in (
+                ({"images": "x_target", "labels": {"images": f"y_{rows}"}}, "y", {}),
+                ({**IMAGES[2], "labels": {"target": "y_target", "context": f"y_{rows}"}}, "y", {}),
+                ({**IMAGES[2], "context": f"x_{rows}", "labels": MASKS[2]}, "x", {}),
+                ({**IMAGES[2], "context": f"x_{rows}"}, "x", {"image_only": True}),
+                ({**IMAGES[2], "context": f"x_{rows}", "labels": "labels_int64"}, "x", {"segmentation": False}),
+            ):
+                message = f"'{name}_{rows}' has {rows} rows, but there are 3 images in 'x_target'"
+                with self.subTest(columns), self.assertRaisesRegex(ValueError, message):
+                    DatasetHDF5(self.data_dir, "tiles.h5", columns, transform=None, **settings)
+        # Masks that are not returned do not matter.
+        columns = {"images": "x_target", "labels": {"images": "y_2"}}
+        self.assertEqual(len(DatasetHDF5(self.data_dir, "tiles.h5", columns, transform=None, image_only=True)), 3)
+
     def test_image_only(self) -> None:
         for resolutions in (1, 2):
             for last in (False, True):

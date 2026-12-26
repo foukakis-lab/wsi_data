@@ -75,7 +75,7 @@ class Single_WSI_Dataset(Dataset):
         filters2apply: Union[dict, None] = None,
         blurriness_threshold: Union[dict, int, None] = None,
         bluriness_mode: str = None,
-        tissue_percentage: Union[dict, int, None] = None,
+        tissue_percentage: Union[dict, float, None] = None,
         constant_pad_value: int = 230,
         segmentation: bool = False,
         wsa: Union[WholeSlideAnnotation, WholeSlideAnnotationFile] = None,
@@ -149,11 +149,17 @@ class Single_WSI_Dataset(Dataset):
 
     def assert_validity(self):
         """
-        Check the spacings and the blurriness threshold. The dataset does this when it is created.
+        Check the spacings, the tissue percentage and the blurriness threshold. The dataset does this when it is
+        created.
 
-        :raises AssertionError: if one of them has the wrong type, or "target" or "context" is missing
-        :raises ValueError: if the name of a spacing is not allowed
+        :raises AssertionError: if a spacing or the threshold has the wrong type, or "target" or "context" is missing
+        :raises ValueError: if the name of a spacing is not allowed, or a tissue percentage is not from 0 to 1
         """
+        limits = self.tissue_percentage
+        for limit in limits.values() if isinstance(limits, dict) else [limits]:
+            if limit is not None and not 0 <= limit <= 1:
+                raise ValueError(f"tissue_percentage is a fraction from 0 to 1 (0.5 for 50%), not {limit}")
+
         if self.multires:
             assert isinstance(
                 self.spacing, dict

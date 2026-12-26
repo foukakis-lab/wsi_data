@@ -93,10 +93,9 @@ def create_batch_sampler(
     :param stride_overlap_percentage: part of a tile that overlaps with the next one, from 0 to below 1
     :param intersection_percentage: part of a tile, from 0 to 1, that must lie inside the annotation to keep it
     :param batch_size: number of tiles in a batch
-    :param labels: number in the masks for each label; {"tissue": 0, "tumor": 1} by default. Pixels without annotation
-        are 0 too. Annotations with other labels are left out. With annotation_files the labels of their parser
-        object are used instead. Files without a parser object use the labels given here, by default
-        {"tissue": 1, "tumor": 2}.
+    :param labels: number in the masks for each label; {"tissue": 1, "tumor": 2} by default. Pixels without annotation
+        are 0. Annotations with other labels are left out. Annotation files with a parser object use the labels of
+        that object instead.
     :param spacing: µm per pixel: a dictionary by name with "target" for "mrwsi", by default
         {"target": 0.5, "context": 2.0}; a float for "wsi" (1.0, not 1), by default 0.5
     :param ratio: spacing of the tiles divided by the spacing of level 0, for example 2 for 0.5 and 0.25. It sets
@@ -113,10 +112,8 @@ def create_batch_sampler(
     """
     _check_slide_type(file_type)
 
-    # For annotation files without a parser object. A list gives the numbers 1, 2, ...
-    file_labels = ["tissue", "tumor"] if labels is None else labels
     if labels is None:
-        labels = dict(tissue=0, tumor=1)
+        labels = {"tissue": 1, "tumor": 2}
 
     if spacing is None:
         spacing = dict(target=0.5, context=2.0) if file_type == "mrwsi" else 0.5
@@ -178,13 +175,13 @@ def create_batch_sampler(
 
     if file_type == "mrwsi":
         dataset = MultiResWholeSlideDataSet(
-            mode="default", associations=associations, labels=file_labels
+            mode="default", associations=associations, labels=labels
         )
     else:
         dataset = WholeSlideDataSet(
             mode="default",
             associations=associations,
-            labels=file_labels,
+            labels=labels,
             load_images=True,
             copy_path=None,
         )

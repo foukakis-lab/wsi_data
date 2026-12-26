@@ -6,6 +6,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
 import warnings
 
 import numpy as np
@@ -126,6 +127,37 @@ class TestLabelNumbers(unittest.TestCase):
                         _, (sample,) = batches.batch(chosen)
                         found += [np.unique(mask).tolist() for sizes in sample.values() for mask in sizes.values()]
                     self.assertEqual(found, [[number] for number in expected])
+
+    def test_batch_sampler_with_folders(self) -> None:
+        self.write("tissue", "tumor")
+        self.path.with_suffix(".tif").touch()
+        folder, find = self.path.parent, utils.whole_slide_files_from_folder_factory
+
+        def find_synthetic(*args, **settings):
+            if "image_backend" in settings:
+                settings["image_backend"] = SyntheticBackend
+            return find(*args, **settings)
+
+        for file_type in FILES:
+            for labels, expected in (
+                (None, [1, 2]), ({"tumor": 5, "tissue": 3}, [3, 5]), ({"tissue": 0, "tumor": 1}, [0, 1]),
+            ):
+                with (
+                    self.subTest(file_type, labels=labels),
+                    mock.patch.object(utils, "whole_slide_files_from_folder_factory", find_synthetic),
+                ):
+                    batches, references, _ = utils.create_batch_sampler(
+                        folder, folder, slide_extension=".tif", file_type=file_type, tile_size=40, labels=labels,
+                        spacing={"target": 0.25} if file_type == "mrwsi" else 0.25,
+                    )
+                    found = set()
+                    while chosen := references.batch():
+                        _, samples = batches.batch(chosen)
+                        found |= {
+                            number for sample in samples for sizes in sample.values()
+                            for mask in sizes.values() for number in np.unique(mask).tolist()
+                        }
+                    self.assertEqual(sorted(found), expected)
 
 
 if __name__ == "__main__":

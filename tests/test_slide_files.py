@@ -360,6 +360,17 @@ class TestTileMasks(SlideFolder):
         self.assertEqual(list(found), [(200, 200)])
         self.assert_mask(found[200, 200], ((0, 0, 99, 99), 1), ((10, 10, 20, 20), 2))
 
+    def test_the_length_is_the_number_of_batches(self) -> None:
+        _, references = self.samplers({"s1": [("one", box(0, 0, 500, 100))]}, (self.tiling(),))
+        for batch_size, expected in ((1, [1] * 5), (2, [2, 2, 1]), (5, [5]), (8, [5])):
+            with self.subTest(batch_size=batch_size):
+                references._batch_size = batch_size
+                references.reset()
+                sizes = [len(references.batch()) for _ in range(len(references))]
+                self.assertEqual(sizes, expected)
+                self.assertEqual(references.batch(), [])
+                self.assertEqual(len(references), len(expected))
+
     def test_a_callback_for_each_label(self) -> None:
         shapes = ("one", self.SQUARE), ("two", box(200, 200, 300, 250))
         one, two = self.tiling("one", intersection=0.5), self.tiling("two", intersection=0.5)

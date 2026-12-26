@@ -111,11 +111,21 @@ class TestLabels(FeatureFiles):
                     item = dataset[0]
                     self.assertEqual(item["labels"].tolist(), [expected])
                     self.assertEqual(item["labels"].dtype, expected_dtype)
-                    # Neither groups nor the stored labels are shifted.
+                    # Groups are not shifted.
                     self.assertEqual(item["labels_group"].tolist(), [value])
                     self.assertEqual(item["labels_group"].dtype, torch.from_numpy(np.zeros(1, dtype)).dtype)
-                    self.assertEqual(dataset.get_labels().tolist(), [value])
-                    self.assertEqual(dataset.get_labels().dtype, np.dtype(dtype))
+                    self.assertEqual(dataset.get_labels("labels_group").tolist(), [value])
+                    self.assertEqual(dataset.get_labels().tolist(), [expected])
+                    # Without base_label the labels are as stored.
+                    self.assertEqual(
+                        dataset.get_labels().dtype,
+                        np.dtype(np.int64 if base_label and dtype != "float32" else dtype),
+                    )
+                    (values, counts), labels = dataset.get_label_distribution()
+                    self.assertEqual((values.tolist(), counts.tolist(), labels.tolist()), ([expected], [1], [expected]))
+                    counts, labels = dataset.get_label_distribution(["labels", "labels_group"])
+                    self.assertEqual(counts.index.tolist(), [(expected, value)])
+                    self.assertEqual(labels.tolist(), [[expected, value]])
                     self.assertEqual(dataset.n_groups, 1)
 
     def test_one_label_per_row(self) -> None:

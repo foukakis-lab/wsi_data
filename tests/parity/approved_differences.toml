@@ -1136,3 +1136,63 @@ actual = "{'details': ndarray |u1 (8, 8, 3) sha256:88883436e580f17812dad543497cd
 reason = "'details' is an ordinary spacing name now, so its tile is read; it was skipped."
 step = "S29"
 approved = 2026-12-25
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_label_distribution_list.result.index[0][0]"
+expected = "1"
+actual = "0"
+reason = "base_label is subtracted here too, as in the items; the labels were returned as stored."
+step = "S54"
+approved = 2026-12-26
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_label_distribution_list.result.index[1][0]"
+expected = "2"
+actual = "1"
+reason = "base_label is subtracted here too, as in the items; the labels were returned as stored."
+step = "S54"
+approved = 2026-12-26
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_label_distribution_list.result.labels"
+expected = "ndarray <i8 (3, 2) sha256:f1d5e834eb79b209b460183710d48fcf19987e470601503f6ef3ee86fc2e16fb"
+actual = "ndarray <i8 (3, 2) sha256:4fbd142900a0f60a51995c8bd3704e8915eb453c95d4a2bcb9e58ed07de296a5"
+reason = "base_label is subtracted here too, as in the items; the labels were returned as stored."
+step = "S54"
+approved = 2026-12-26
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_label_distribution_str.result[0][0]"
+expected = "ndarray <i8 (2,) sha256:0c730b69905c5ef7a4ca5269f72365400bde2dd2c04eaf9bbb3d1c4a265a0131"
+actual = "ndarray <i8 (2,) sha256:9d34149fbd1fe777eb238799054c8cbfbce372255f219f8740838def9bfd02db"
+reason = "base_label is subtracted here too, as in the items; the labels were returned as stored."
+step = "S54"
+approved = 2026-12-26
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_label_distribution_str.result[1]"
+expected = "ndarray <i8 (3,) sha256:ad237e0f45f30122574baddb1856a3d40ef7e57c3f737716d1c4625ef6f220c7"
+actual = "ndarray <i8 (3,) sha256:87d82d155685fda42f606911efa50ac195bef4be188fcd1ecdb773d60e88ae5f"
+reason = "base_label is subtracted here too, as in the items; the labels were returned as stored."
+step = "S54"
+approved = 2026-12-26
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_labels_default.result"
+expected = "ndarray <i8 (3,) sha256:ad237e0f45f30122574baddb1856a3d40ef7e57c3f737716d1c4625ef6f220c7"
+actual = "ndarray <i8 (3,) sha256:87d82d155685fda42f606911efa50ac195bef4be188fcd1ecdb773d60e88ae5f"
+reason = "base_label is subtracted here too, as in the items; the labels were returned as stored."
+step = "S54"
+approved = 2026-12-26

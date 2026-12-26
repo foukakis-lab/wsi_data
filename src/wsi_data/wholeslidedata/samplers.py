@@ -380,11 +380,11 @@ class BatchOneTimeReferenceSampler(BatchReferenceSampler):
 
     def __len__(self):
         """
-        The number of annotations, not of batches. It needs a label sampler that has a length, such as
-        OrderedLabelOneTimeSampler.
+        The number of batches, also after some were used. The last one can be shorter. It needs a label sampler that
+        has a length, such as OrderedLabelOneTimeSampler.
         """
         try:
-            return len(self._label_sampler)
+            return -(-len(self._label_sampler) // self._batch_size)
         except AttributeError:
             return None
 

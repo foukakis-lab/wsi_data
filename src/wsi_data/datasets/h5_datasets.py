@@ -62,7 +62,7 @@ class FeatureDatasetHDF5(Dataset):
             "features_target" is required. Without "labels" (or "labels_group") the items have None for it.
             For survival data, give both "survtime" and "event". Every other column is read whole, as features, except
             names that start with "labels": these are only for get_labels and get_label_distribution.
-        :param base_label: number subtracted from "labels" in the items
+        :param base_label: number subtracted from "labels", for example 1 if the stored labels start at 1
         :param require_label: if True, reading an item raises KeyError when its file lacks a label named in
             data_cols; if False, the item has None instead
         :raises ValueError: if only one of "survtime" and "event" is given
@@ -220,6 +220,11 @@ class FeatureDatasetHDF5(Dataset):
             raise KeyError(f"No label {name!r} in {h5_file.filename}") from None
         return None if label is None else np.atleast_1d(label)[0]
 
+    def _minus_base(self, label):
+        if self.base_label and label.dtype.kind in "biu":
+            label = label.astype(np.int64)
+        return label - self.base_label
+
     def _label_tensor(self, h5_file, label_key):
         if self.data_cols.get(label_key) is None:
             return None
@@ -227,9 +232,7 @@ class FeatureDatasetHDF5(Dataset):
         if label is None:
             return None
         if label_key == "labels":
-            if self.base_label and label.dtype.kind in "biu":
-                label = label.astype(np.int64)
-            label = label - self.base_label
+            label = self._minus_base(label)
         return torch.from_numpy(np.array([label], dtype=label.dtype))
 
     def read_hdf5(self, h5_path):
@@ -280,7 +283,7 @@ class FeatureDatasetHDF5(Dataset):
         """
         Read the label of every slide, in the order of the items.
 
-        The labels are as stored: `base_label` is not subtracted. If a file has several values, the first one is used.
+        `base_label` is subtracted from "labels", as in the items. If a file has several values, the first one is used.
 
         :param label_key: name of the label in `data_cols`
         :return: a NumPy array with one label for each slide
@@ -290,14 +293,15 @@ class FeatureDatasetHDF5(Dataset):
         for slide in self.slides:
             with h5py.File(slide, "r") as f:
                 labels.append(self._first_label(f, label_key, require_label=True))
-        return np.array(labels)
+        labels = np.array(labels)
+        return self._minus_base(labels) if label_key == "labels" and self.base_label else labels
 
     def get_label_distribution(
         self,
         label_key: Union[str, List[str]] = "labels",
     ):
         """
-        Count the labels, as stored in the files (`base_label` is not subtracted).
+        Count the labels of `get_labels`.
 
         :param label_key: name of the label in `data_cols`, or a list of names to count their combinations
         :return: a tuple (counts, labels). For one name, counts is a tuple of arrays (values, counts) and labels has one
@@ -613,7 +617,8 @@ class DatasetHDF5(_OpenH5File, Dataset):
             {1: 2, 2: 3} changes 1 to 2 and 2 to 3, and {1: 2, 2: 1} swaps the two labels.
             If two old labels are the same as uint8, such as -1 and 255, the first rule is used
         :raises ValueError: if a name in data_cols is not allowed, the number of class labels is neither 1 nor the
-            number of images, a class label has several values, or the transform would skip an image or a mask
+            number of images, a class label has several values, a column of images or masks has another
+            number of rows than the main images, or the transform would skip an image or a mask
         """
         self.h5_dataset = None
         self.images = None
@@ -644,16 +649,28 @@ class DatasetHDF5(_OpenH5File, Dataset):
             assert self.base_key in self.data_cols, "key `images` not in data_cols"
             self.dataset_size = f[self.data_cols[self.base_key]].shape[0]
             self.image_shape = f[self.data_cols[self.base_key]].shape[1:]
+            self._check_rows(f, [name for key, name in self.data_cols.items() if key != "labels"])
             if not self.image_only:
                 assert "labels" in self.data_cols, "key `labels` not in data_cols"
                 self.labels_shape = (
                     f[self.data_cols["labels"][self.base_key]].shape[1:] if self.segmentation else 1
                 )
-                if not self.segmentation:
+                if self.segmentation:
+                    self._check_rows(f, [self.data_cols["labels"][key] for key in self.data_cols if key != "labels"])
+                else:
                     self._check_class_labels(f)
 
         self.transform = transform
         self.mask_transform = mask_transform
+
+    def _check_rows(self, file, columns):
+        """Raise unless each column has one row for each image."""
+        for column in columns:
+            if len(file[column]) != self.dataset_size:
+                raise ValueError(
+                    f"The column {column!r} has {len(file[column])} rows, but there are {self.dataset_size} images in "
+                    f"{self.data_cols[self.base_key]!r}."
+                )
 
     def _check_class_labels(self, file):
         """Raise unless there is one class label for the slide or one for each image, each of one value."""
