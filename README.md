@@ -31,7 +31,7 @@ With `wsi_data` you can:
 
 </details>
 
-> **Used an older version of `wsi_data`, including 1.0.0?** Training labels can change. Read [what changed](docs/migration.md)
+> **Used an older version of `wsi_data`, including 1.0.1?** Training labels can change. Read [what changed](docs/migration.md)
 > before you update or compare with older results.
 
 ## Installation
@@ -39,7 +39,7 @@ With `wsi_data` you can:
 You need Python 3.11 or newer, and Git.
 
 ```bash
-python -m pip install "wsi_data[openslide-bin] @ git+https://github.com/tsikup/wsi_data.git@v1.0.1"
+python -m pip install "wsi_data[openslide-bin] @ git+https://github.com/tsikup/wsi_data.git@v1.1.0"
 ```
 
 `openslide-bin` adds [OpenSlide](https://openslide.org), the program that opens slide files. If it is not available for
@@ -166,6 +166,6 @@ image that you read yourself.
 ## More
 
 - [API reference](https://github.com/tsikup/wsi_data/wiki), with every class, function and method
-- [What changed in 1.0.0 and 1.0.1](docs/migration.md), with details about each part
+- [What changed in 1.0.0, 1.0.1 and 1.1.0](docs/migration.md), with details about each part
 - [Tests, dependencies and releases](docs/development.md)
 - License: [MIT](LICENSE)

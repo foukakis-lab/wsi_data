@@ -1,6 +1,60 @@
-# Changes in 1.0.1 and 1.0.0
+# Changes in 1.1.0, 1.0.1 and 1.0.0
 
-If you used 1.0.0, read only the first part. If you used `wsi_data` before 1.0.0, read the whole page.
+If you used 1.0.1, read only the first part. If you used 1.0.0, read the first two parts. If you used `wsi_data` before
+1.0.0, read the whole page.
+
+## From 1.0.1 to 1.1.0
+
+### Three changes that give no error
+
+**Check your code for these three first: it can give wrong results without an error.**
+
+- **`create_batch_sampler` with folders and without `labels`:** in the masks, `tissue` is now 1 and `tumor` is 2. In
+  1.0.1, `tissue` was 0, like the background, and `tumor` was 1. So `mask == 1` now finds tissue, not tumor. Use
+  `mask == 2` for tumor, or give your own `labels`. `get_files` does not change: without `labels` it reads only `tissue`,
+  as 1.
+- **`get_labels` and `get_label_distribution` of `FeatureDatasetHDF5` with `base_label`:** they now subtract `base_label`
+  from "labels", as the items do. If your code subtracts it from their result, remove that, otherwise it is subtracted
+  twice.
+- **`len()` of the reference sampler of `create_batch_sampler`** (`BatchOneTimeReferenceSampler`) is now the number of
+  batches, not of tiles. If your code divides it by `batch_size`, remove that, otherwise it uses only some of the tiles.
+  The last batch can be smaller.
+
+### Code that you may have to change
+
+- **`get_item_on_slide_name` of `FeatureDatasetHDF5`** returns the same dictionary as `dataset[number]`, not a tuple: use
+  `item["labels"]` instead of `item[1]`. For a file that is not in the dataset, `index` is `None`. `read_hdf5` still
+  returns the tuple. In a subclass, `__getitem__` must not call `get_item_on_slide_name`, because that now calls
+  `__getitem__`: use `super().__getitem__(i)` or `read_hdf5`.
+- **`Single_H5_Image_Dataset`** needs `h5_file`; it no longer has a default, which never worked.
+
+### New errors instead of wrong or unclear results
+
+- **`DatasetHDF5`** raises `ValueError` if a column of masks, or of images of another resolution, has more or fewer rows
+  than the main images. In 1.0.1, extra rows were ignored.
+- **`Single_WSI_Dataset`** raises `ValueError` if a `tissue_percentage` is not from 0 to 1. It is a fraction: write 0.5
+  for 50%. In 1.0.1, 50 removed every tile. `True` and `False` are no longer accepted as the blur limit for one spacing.
+- **A slide without usable annotations** gives a clear `ValueError`, in `create_batch_sampler` and when you open a file
+  of `get_files`. Either no annotation has the labels, or no annotation has room for a tile. 1.0.1 stopped too, but the
+  error did not say why.
+- **Annotation files** from a folder or given as paths must end in `.geojson`. Another `ann_extension` raises
+  `ValueError` at once. File objects with their own parser do not change.
+- **`ReplaceBackgroundColor`** raises a clear `ValueError` if the colour and the image have different numbers of
+  channels. 1.0.1 stopped too, with an unclear error.
+
+### What works now
+
+- `create_batch_sampler` accepts paths in `image_files` and `annotation_files`, also mixed with file objects. The
+  QuPath files are cut into tiles like those of a folder.
+- In `create_batch_sampler` and `get_files`, `labels` can also be a list of names, which get the numbers 1, 2, ..., or a
+  `Labels` object of `wholeslidedata`.
+- `reference_sampler.reset()` starts again with all tiles and in the same order, also with `random_annotations=True`.
+- `get_weighted_random_sampler` accepts a `DatasetHDF5` with class labels. One label for the whole slide counts for every
+  tile.
+- One spacing can be a whole number, such as 1, and the blur limit for one spacing can be a decimal number.
+- `annotation_path` can be a `Path`, and slide files use OpenSlide if you do not give `image_backend`.
+- `draw_relative_annotations` can use `use_base_coordinates` together with `plot_mask`.
+- The warning about a spacing far from those of the slide says 30%, the real limit, instead of 0.3%.
 
 ## From 1.0.0 to 1.0.1
 
@@ -126,8 +180,8 @@ from wsi_data.wholeslidedata.parser import QuPathAnnotationParser
 
 `create_batch_sampler(file_type="wsi")` now works; without `spacing` it uses 0.5. As with `"mrwsi"`, a tile is read from
 a finer level and resized if the slide has no level close to `spacing`; without a finer level it is an error.
-If you pass `image_files` with `"wsi"`, use `MyWholeSlideImageFile`; the `WholeSlideImageFile` of `wholeslidedata` cannot
-resize and is rejected.
+If you pass `image_files` with `"wsi"`, use `MyWholeSlideImageFile` or, since 1.1.0, paths; the `WholeSlideImageFile` of
+`wholeslidedata` cannot resize and is rejected.
 
 `create_batch_sampler` and `MultiResPatchSampler` no longer accept `tissue_percentage` and `blurriness_threshold`, which
 never had any effect there. Remove them from your calls, also where arguments are passed by position; the tiles stay the
@@ -157,8 +211,9 @@ for each annotation separately.
 `MaskedTiledAnnotationCallback`. Put callbacks that scale annotations before that one; otherwise the masks show whole
 tiles again.
 
-Pixels without annotation are 0, so do not use 0 as the value of a label if you need to tell them apart. The default
-`labels` of `create_batch_sampler` uses 0 for `tissue`.
+Pixels without annotation are 0, so do not use 0 as the value of a label if you need to tell them apart. With
+folders, the default `labels` of `create_batch_sampler` used 0 for `tissue` in 1.0.0 and 1.0.1;
+[since 1.1.0](#from-101-to-110) it is 1.
 
 ## Names of spacings
 
