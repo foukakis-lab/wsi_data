@@ -15,7 +15,7 @@ authors = [
 dependencies = [
     "albumentations>=2.0.8,<2.1",
     "h5py>=3.11,<4",
-    "he_preprocessing @ git+https://github.com/tsikup/he_preprocessing.git@8421883bca48e3de92f2a553264a405b0adf60a7",
+    "he_preprocessing @ git+https://github.com/tsikup/he_preprocessing.git@v1.0.0",
     "natsort>=8,<9",
     "numpy>=2.0,<3",
     "opencv-python-headless>=4.10.0.84,<6",

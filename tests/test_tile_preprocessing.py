@@ -156,7 +156,6 @@ ZEROS_KEPT = {
 }
 # Changed by he_preprocessing v2: legacy result, then the new one.
 STAIN_MASK_ZEROS = ("uint8 (64, 64, 3) 165189596f438ae2", "uint8 (64, 64, 3) 9a40f63ad7c7549e")
-MICROTOME = ("uint8 (64, 64, 3) 79c8d3a385b5234e", "uint8 (64, 64, 3) c05eae280b669096")
 
 
 class Unchanged(StainNormalizerBase):
@@ -182,7 +181,7 @@ def result_of(name: str) -> np.ndarray:
 
 class TestLegacyResults(unittest.TestCase):
     def test_cases_equal_legacy(self) -> None:
-        self.assertEqual(LEGACY.keys() | {"microtome"}, cases().keys())
+        self.assertEqual(LEGACY.keys(), cases().keys())
         for name, expected in {**LEGACY, **ZEROS_KEPT}.items():
             with self.subTest(case=name):
                 self.assertEqual(run(Single_WSI_Dataset, name), expected)
@@ -199,10 +198,9 @@ class TestLegacyResults(unittest.TestCase):
                 self.assertTrue((result == 0).any())
                 self.assertEqual(digest(np.maximum(result, 1)), LEGACY[name])
 
-    def test_microtome_pixels_change(self) -> None:
-        legacy, new = MICROTOME
-        self.assertNotEqual(legacy, new)
-        self.assertEqual(run(Single_WSI_Dataset, "microtome"), new)
+    def test_microtome_filter_was_removed(self) -> None:
+        with self.assertRaisesRegex(ValueError, "microtome filter was removed"):
+            process(tissue(32, 32), filters2apply={**FILTERS, "remove_microtome_artifacts": True})
 
 
 class TestChanges(unittest.TestCase):
@@ -232,7 +230,7 @@ class TestChanges(unittest.TestCase):
 
     def test_4_filter_settings_must_be_complete(self) -> None:
         tile = tissue(32, 32)
-        for key in FILTERS:
+        for key in FILTERS.keys() - {"remove_microtome_artifacts"}:  # optional: the filter was removed
             filters = {name: value for name, value in FILTERS.items() if name != key}
             with self.subTest(missing=key), self.assertRaisesRegex(ValueError, f"missing keys: {key}$"):
                 process(tile, filters2apply=filters)
@@ -244,7 +242,7 @@ class TestChanges(unittest.TestCase):
         filters = {**FILTERS, "stain_norm": True}
         # Legacy returned a brightness-adjusted tile here, sha256 73fabc268fab6cef.
         no_reference = {"stain_norm_reference": {"dataset_level": None, "slide_level": None}}
-        with self.assertRaisesRegex(RuntimeError, "fit"):
+        with self.assertRaisesRegex(RuntimeError, "stain_norm needs a reference"):
             process(tile, filters2apply={**filters, **no_reference})
         with self.assertRaisesRegex(TypeError, "stain_normalizer must be"):
             process(tile, filters2apply={**filters, "stain_normalizer": object()})
@@ -255,7 +253,7 @@ class TestChanges(unittest.TestCase):
             normaliser.save(path)
             process(tile, filters2apply={**filters, "stain_normalizer": path})
             path = path.rename(path.with_suffix(".pickle"))
-            with self.assertRaisesRegex(ValueError, "Convert legacy checkpoints"):
+            with self.assertRaisesRegex(ValueError, "Pickle checkpoints are not supported"):
                 process(tile, filters2apply={**filters, "stain_normalizer": path})
 
     def test_stain_mask(self) -> None:
