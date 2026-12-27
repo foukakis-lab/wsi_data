@@ -19,6 +19,7 @@ from wholeslidedata.samplers.batchshape import BatchShape
 from wholeslidedata.samplers.pointsampler import CenterPointSampler
 from wsi_data.wholeslidedata.callbacks import AnnotationMaskSampler, MaskedTiledAnnotationCallback
 from wsi_data.wholeslidedata.dataset import MultiResWholeSlideDataSet
+from wsi_data.utils import is_number
 from wsi_data.wholeslidedata.files import (
     MultiResWholeSlideImageFile,
     MyWholeSlideImageFile,
@@ -118,7 +119,7 @@ def create_batch_sampler(
         are 0. Annotations with other labels are left out. Annotation files with a parser object use the labels of
         that object instead.
     :param spacing: µm per pixel: a dictionary by name with "target" for "mrwsi", by default
-        {"target": 0.5, "context": 2.0}; a float for "wsi" (1.0, not 1), by default 0.5
+        {"target": 0.5, "context": 2.0}; one number for "wsi", by default 0.5
     :param ratio: spacing of the tiles divided by the spacing of level 0, for example 2 for 0.5 and 0.25. It sets
         the size of the tiles on the slide, and is the same for all slides.
     :param random_annotations: use the tiles of each label in random order
@@ -141,9 +142,8 @@ def create_batch_sampler(
         spacing = dict(target=0.5, context=2.0) if file_type == "mrwsi" else 0.5
 
     if file_type == "wsi":
-        assert isinstance(
-            spacing, float
-        ), "Only one spacing is allowed for Uniresolution-WSI."
+        assert is_number(spacing), "Only one spacing is allowed for Uniresolution-WSI."
+        spacing = float(spacing)
 
     tiling = (labels, tile_size, ratio, stride_overlap_percentage, intersection_percentage)
 

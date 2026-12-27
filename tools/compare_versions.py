@@ -40,7 +40,7 @@ Example of settings.json:
 - "filters": the arguments of Single_WSI_Dataset. The numbers above are only an example, use those of your training. A
   limit needs a number for every spacing; with one spacing, write it as {"target": number}. If the limits
   reject no image, or all images of a spacing, the comparison is not complete: use a higher "tiles_per_slide" (at most
-  200) or other slides. With one spacing, "blurriness_threshold" must be a whole number, as both versions require.
+  200) or other slides. With one spacing, "blurriness_threshold" must be a whole number, as the old version requires.
   "grays", "remove_microtome_artifacts", "stain_norm" and "tileSize" must be off: they are different by intention.
 - "hdf5": the arguments of the HDF5 datasets. The script writes the tiles into temporary files for this check.
 - One run covers one "slide_extension".
@@ -979,7 +979,7 @@ def read_settings(path) -> dict:
              'The numbers in "labels" must be whole numbers from 0 to 255.')
         need(all(type(value) in (int, float) and value > 0 for value in spacings.values()),
              'The values in "spacings" must be numbers above 0.')
-        settings["spacings"] = {name: float(value) for name, value in spacings.items()}  # the package requires this
+        settings["spacings"] = {name: float(value) for name, value in spacings.items()}  # the old version requires this
         settings["labels"] = {name.lower(): value for name, value in labels.items()}
         need(len(settings["labels"]) == len(labels), 'The names in "labels" must differ in more than capitals.')
         size, tiles = settings["tile_size"], settings["tiles_per_slide"]

@@ -32,10 +32,10 @@ case = "C-AUG-01"
 trials = ["seed0_a", "seed0_b", "seed1"]
 path = "output.apply_rgb_false_gray.exception.message"
 expected = "'shape mismatch: value array of shape (2,) could not be broadcast to indexing result of shape (0,8)'"
-actual = "'operands could not be broadcast together with shapes (8,8) (2,) '"
-reason = "NumPy 2 raises while comparing colours instead of while assigning them; both raise ValueError."
-step = "S10b"
-approved = 2026-12-23
+actual = "'The colour [0, 0] has 2 values, but the image of shape (8, 8) has 8 channels (its last dimension)'"
+reason = "A colour and an image with different numbers of channels give a clear error; both raise ValueError."
+step = "S56"
+approved = 2026-12-27
 
 [[difference]]
 case = "C-AUG-01"
@@ -142,10 +142,10 @@ case = "C-AUG-01"
 trials = ["seed0_a", "seed0_b", "seed1"]
 path = "output.invalid_shape_1d.exception.message"
 expected = "'shape mismatch: value array of shape (3,) could not be broadcast to indexing result of shape (0,)'"
-actual = "'operands could not be broadcast together with shapes (8,) (3,) '"
-reason = "NumPy 2 raises while comparing colours instead of while assigning them; both raise ValueError."
-step = "S10b"
-approved = 2026-12-23
+actual = "'The colour [0, 0, 0] has 3 values, but the image of shape (8,) has 8 channels (its last dimension)'"
+reason = "A colour and an image with different numbers of channels give a clear error; both raise ValueError."
+step = "S56"
+approved = 2026-12-27
 
 [[difference]]
 case = "C-AUG-01"
@@ -1196,3 +1196,33 @@ actual = "ndarray <i8 (3,) sha256:87d82d155685fda42f606911efa50ac195bef4be188fcd
 reason = "base_label is subtracted here too, as in the items; the labels were returned as stored."
 step = "S54"
 approved = 2026-12-26
+
+[[difference]]
+case = "C-WSI-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.invalid_configs.float_blurriness_threshold.exception"
+expected = "{'message': 'Blurriness threshold is required to be an integer for Uniresolution-WSI.', 'type': 'builtins.AssertionError'}"
+actual = "None"
+reason = "The blur limit for one spacing can be a decimal number; it was refused before."
+step = "S56"
+approved = 2026-12-27
+
+[[difference]]
+case = "C-WSI-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.invalid_configs.float_blurriness_threshold.result"
+expected = "None"
+actual = "{'__type__': 'wsi_data.datasets.wsi_datasets.Single_WSI_Dataset'}"
+reason = "The blur limit for one spacing can be a decimal number; it was refused before."
+step = "S56"
+approved = 2026-12-27
+
+[[difference]]
+case = "C-WSI-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.invalid_configs.float_blurriness_threshold.status"
+expected = "'exception'"
+actual = "'ok'"
+reason = "The blur limit for one spacing can be a decimal number; it was refused before."
+step = "S56"
+approved = 2026-12-27

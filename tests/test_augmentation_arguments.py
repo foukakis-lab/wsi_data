@@ -67,6 +67,21 @@ class TestReplaceBackgroundColor(unittest.TestCase):
                 made = make(ReplaceBackgroundColor(0, (1, 2, 3), p=p))
                 self.assertEqual((made.p, made.old_color, made.new_color), (p, [0, 0, 0], [1, 2, 3]))
 
+    def test_other_numbers_of_channels_are_refused(self) -> None:
+        for shape, settings in (
+            ((4, 4, 3), {"rgb": False}),
+            ((4, 4, 2), {}),
+            ((4, 4), {}),
+            ((4, 4, 1), {}),
+        ):
+            image = np.full(shape, 7, np.uint8)  # without the colour to replace
+            with self.subTest(shape=shape), self.assertRaisesRegex(ValueError, "channels"):
+                ReplaceBackgroundColor(0, 230, **settings).apply(image)
+        with self.assertRaisesRegex(ValueError, r"\[1, 2\] has 2 values"):
+            ReplaceBackgroundColor(0, (1, 2)).apply(tile())
+        two = np.zeros((4, 4, 2), np.uint8)
+        self.assertEqual(np.unique(ReplaceBackgroundColor(0, 230, rgb=False).apply(two)).tolist(), [230])
+
 
 if __name__ == "__main__":
     unittest.main()

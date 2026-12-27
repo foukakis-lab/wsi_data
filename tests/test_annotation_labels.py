@@ -307,6 +307,35 @@ class TestLabelNumbers(unittest.TestCase):
                     )
                     self.assertGreater(len(references.batch()), 0)
 
+    def test_one_spacing_can_be_a_whole_number(self) -> None:
+        self.write("tissue", "tumor")
+
+        def make(cls):
+            return lambda mode, path, image_backend: cls(mode, path, image_backend=SyntheticBackend)
+
+        def read(file_type, spacing):
+            with mock.patch.dict(utils.FILE_TYPES, {file_type: make(FILES[file_type])}):
+                batches, references, _ = utils.create_batch_sampler(
+                    image_files=[self.path.with_suffix(".tif")],
+                    annotation_files=[self.path],
+                    file_type=file_type,
+                    tile_size=20,
+                    ratio=4,
+                    spacing=spacing,
+                )
+            images, masks = batches.batch(references.batch())
+            return [array for part in (images, masks) for sizes in part[0].values() for array in sizes.values()]
+
+        for file_type, whole, decimal in (("wsi", 1, 1.0), ("mrwsi", {"target": 1}, {"target": 1.0})):
+            with self.subTest(file_type):
+                found, expected = read(file_type, whole), read(file_type, decimal)
+                self.assertEqual(len(found), 2)
+                for array, other in zip(found, expected):
+                    np.testing.assert_array_equal(array, other)
+        for spacing in (True, "1", {"target": 1}):
+            with self.subTest(spacing=spacing), self.assertRaisesRegex(AssertionError, "one spacing"):
+                read("wsi", spacing)
+
     def test_other_annotation_files_are_refused_at_once(self) -> None:
         folder = self.path.parent
         for name in (".xml", ".json", ".GEOJSON"):

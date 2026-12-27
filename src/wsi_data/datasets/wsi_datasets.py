@@ -7,7 +7,7 @@ import albumentations as A
 from wholeslidedata import WholeSlideAnnotation
 from wholeslidedata.annotation.types import PolygonAnnotation as WSDPolygon
 from wholeslidedata.data.files import WholeSlideAnnotationFile
-from wsi_data.utils import check_resolution_names
+from wsi_data.utils import check_resolution_names, is_number
 from wsi_data.wholeslidedata.files import (
     MultiResWholeSlideImageFile,
     MyWholeSlideImageFile,
@@ -73,7 +73,7 @@ class Single_WSI_Dataset(Dataset):
         spacing: Union[Dict[str, float], float] = 0.5,
         transform: Union[A.Compose, Callable, None] = None,
         filters2apply: Union[dict, None] = None,
-        blurriness_threshold: Union[dict, int, None] = None,
+        blurriness_threshold: Union[dict, float, None] = None,
         bluriness_mode: str = None,
         tissue_percentage: Union[dict, float, None] = None,
         constant_pad_value: int = 230,
@@ -85,7 +85,7 @@ class Single_WSI_Dataset(Dataset):
         :param annotations: the annotations, usually tiles, for example `file.open().annotations` for a file of
             `get_files`
         :param tile_size: width and height of a tile, in pixels at each spacing
-        :param spacing: µm per pixel. One spacing (a float: 1.0, not 1), or several by name. Several must include
+        :param spacing: µm per pixel. One spacing, or several by name. Several must include
             "target" and "context"; others can be added, for example "10x". Names with the value None are left out. The
             names "image", "mask" and names containing "_mask" raise ValueError. If tissue_percentage or
             blurriness_threshold is set, it needs a value for every name.
@@ -96,7 +96,7 @@ class Single_WSI_Dataset(Dataset):
             must support masks: SelectiveChannelTransform, or a custom one for images only, leaves them in place.
         :param filters2apply: settings of the image filters of he_preprocessing, which run before the transform. All 15
             settings of its FilterConfig are needed.
-        :param blurriness_threshold: tiles whose variance of the Laplacian is below this value are blurry. An integer
+        :param blurriness_threshold: tiles whose variance of the Laplacian is below this value are blurry. One number
             for one spacing, a dictionary by name for several. None turns the check off.
         :param bluriness_mode: None uses the variance of the whole tile, "masked" only that of the tissue. "normalized"
             compares the variance divided by the number of tissue pixels with the threshold divided by the number of
@@ -131,6 +131,8 @@ class Single_WSI_Dataset(Dataset):
         else:
             self.spacing = spacing
 
+        if is_number(self.spacing):
+            self.spacing = float(self.spacing)
         self.multires = isinstance(self.spacing, dict)
 
         self.filters2apply = filters2apply
@@ -184,9 +186,9 @@ class Single_WSI_Dataset(Dataset):
             ), "Only one spacing is allowed for Uniresolution-WSI."
 
             if self.blurriness_threshold is not None:
-                assert isinstance(
-                    self.blurriness_threshold, int
-                ), "Blurriness threshold is required to be an integer for Uniresolution-WSI."
+                assert is_number(
+                    self.blurriness_threshold
+                ), "Blurriness threshold is required to be one number for Uniresolution-WSI."
 
     @property
     def transform(self):

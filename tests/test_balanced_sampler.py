@@ -9,7 +9,7 @@ import torch
 
 from parity.cases_sampling import c_samp_01
 from parity.runner import check_case
-from wsi_data.datasets.h5_datasets import FeatureDatasetHDF5
+from wsi_data.datasets.h5_datasets import ClassificationDatasetHDF5, DatasetHDF5, FeatureDatasetHDF5
 from wsi_data.samplers.balanced import get_weighted_random_sampler
 
 
@@ -62,6 +62,43 @@ class TestWeights(unittest.TestCase):
             self.assertEqual(groups.weights.tolist(), [0.5, 0.5, 1])
             with self.assertRaisesRegex(ValueError, "one label per item"):
                 get_weighted_random_sampler(dataset, label_key=["labels", "labels_group"])
+
+    def test_image_files_with_class_labels(self) -> None:
+        with TemporaryDirectory() as folder:
+            stored = {"each": [4, 9, 9], "each_2d": [[4], [9], [9]], "slide": [7], "slide_2d": [[7]]}
+            with h5py.File(Path(folder) / "a.h5", "w") as f:
+                f["tiles"] = np.zeros((3, 2, 2, 3), np.uint8)
+                f["masks"] = np.zeros((3, 2, 2), np.uint8)
+                for name, labels in stored.items():
+                    f[name] = labels
+
+            def load(labels, cls=DatasetHDF5, **settings):
+                return cls(folder, "a.h5", {"images": "tiles", "labels": labels}, transform=None, **settings)
+
+            third = 1 / 3
+            for name in stored:
+                expected = [1, 0.5, 0.5] if name.startswith("each") else [third] * 3
+                for dataset in (load(name, segmentation=False), load(name, ClassificationDatasetHDF5)):
+                    with self.subTest(name):
+                        self.assert_weights(dataset, expected)
+                        self.assertEqual(len(list(get_weighted_random_sampler(dataset))), len(dataset))
+            for dataset in (load({"images": "masks"}), load("each", image_only=True, segmentation=False)):
+                with self.assertRaisesRegex(ValueError, "needs class labels"):
+                    get_weighted_random_sampler(dataset)
+            with self.assertRaisesRegex(ValueError, "not in 'target'"):
+                get_weighted_random_sampler(load("each", segmentation=False), label_key="target")
+
+    def test_a_subclass_can_count_its_own_labels(self) -> None:
+        class Graded(DatasetHDF5):
+            def get_label_distribution(self, label_key):
+                return (["low", "high"], [1, 2]), {"grade": ["high", "low", "high"]}[label_key]
+
+        with TemporaryDirectory() as folder:
+            with h5py.File(Path(folder) / "a.h5", "w") as f:
+                f["tiles"], f["masks"] = np.zeros((3, 2, 2, 3), np.uint8), np.zeros((3, 2, 2), np.uint8)
+            dataset = Graded(folder, "a.h5", {"images": "tiles", "labels": {"images": "masks"}}, transform=None)
+            sampler = get_weighted_random_sampler(dataset, label_key="grade")
+            self.assertEqual(sampler.weights.tolist(), [0.5, 1, 0.5])
 
 
 class TestParity(unittest.TestCase):

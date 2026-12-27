@@ -443,13 +443,13 @@ class Single_H5_Image_Dataset(_OpenH5File, Dataset):
 
     def __init__(
         self,
-        h5_file: str = None,
+        h5_file: str,
         image_regex: str = "^x_",
         data_cols: List = None,
         transform: Union[A.Compose, None] = None,
     ):
         """
-        :param h5_file: path of the HDF5 file; required, although it has a default
+        :param h5_file: path of the HDF5 file
         :param image_regex: regular expression for the start of the names of image columns. The default finds only
             names that start with "x_".
         :param data_cols: names of the columns to return; all images by default. The first one sets the number of items.
@@ -770,6 +770,16 @@ class DatasetHDF5(_OpenH5File, Dataset):
                 for key in self.data_cols
                 if key != "labels"
             }
+
+    def _class_labels(self, label_key):
+        """The class label of every image; one label for the whole slide is repeated."""
+        if label_key != "labels":
+            raise ValueError(f"The class labels of a DatasetHDF5 are in 'labels', not in {label_key!r}")
+        if self.image_only or self.segmentation:
+            raise ValueError("This needs class labels, but the dataset has masks or only images")
+        with h5py.File(self.h5_path, "r") as f:
+            labels = f[self.data_cols["labels"]][...].ravel()
+        return labels if len(labels) == self.dataset_size else labels.repeat(self.dataset_size)
 
     def _count_pixels(self, masks, batch=64):
         stored = np.zeros(256, dtype=np.int64)

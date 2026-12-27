@@ -6,6 +6,7 @@ import warnings
 
 import albumentations as A
 from albumentations.pytorch import ToTensorV2
+from he_preprocessing.tissue import is_blurry
 import numpy as np
 from torchvision import transforms as T
 
@@ -71,6 +72,40 @@ def orientations(array: np.ndarray) -> list:
 
 def compose(*transforms, seed=None, targets=BOTH) -> A.Compose:
     return A.Compose(list(transforms), additional_targets=targets, seed=seed)
+
+
+class TestNumbers(unittest.TestCase):
+    """One spacing and one blur limit can be whole or decimal numbers."""
+
+    def dataset(self, spacing=0.5, **settings) -> Single_WSI_Dataset:
+        tiles = {"target": tissue(SIZE, SIZE)}
+        annotations = [SimpleNamespace(center=(500, 480))]
+        return Single_WSI_Dataset(FakeFile(tiles, MASKS, False), annotations, SIZE, spacing, **settings)
+
+    def test_one_spacing(self) -> None:
+        for given in (1, 1.0, np.int64(1), {"target": 1}, {"target": 1, "context": None}):
+            with self.subTest(given=given):
+                dataset = self.dataset(given)
+                self.assertIs(type(dataset.spacing), float)
+                self.assertEqual(dataset[0]["target"]["spacing"], 1.0)
+        for given in (True, False, "1", {"target": True}):
+            with self.subTest(given=given), self.assertRaisesRegex(AssertionError, "one spacing"):
+                self.dataset(given)
+
+    def test_several_spacings_stay_as_given(self) -> None:
+        given = {"target": 1, "context": 2}
+        dataset = Single_WSI_Dataset(FakeFile({}, {}, True), [], SIZE, given)
+        self.assertEqual([type(value) for value in dataset.spacing.values()], [int, int])
+
+    def test_blur_limit(self) -> None:
+        variance = float(is_blurry(tissue(SIZE, SIZE), 0, normalize=False, verbose=1)[1])
+        for limit, kept in ((variance - 0.01, True), (variance + 0.01, False), (0, True), (10**9, False)):
+            with self.subTest(limit=limit):
+                item = self.dataset(blurriness_threshold=limit)[0]
+                self.assertEqual(item["target"]["img_array"] is not None, kept)
+        for limit in (True, False, "50"):
+            with self.subTest(limit=limit), self.assertRaisesRegex(AssertionError, "one number"):
+                self.dataset(blurriness_threshold=limit)
 
 
 class TestTransforms(unittest.TestCase):
