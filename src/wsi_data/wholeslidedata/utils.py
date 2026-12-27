@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 from sourcelib.associations import associate_files
 from sourcelib.collect import NoSourceFilesInFolderError
 from sourcelib.file import File
-from wholeslidedata.annotation.parser import AnnotationParser
+from wholeslidedata.annotation.labels import Labels
 from wholeslidedata.annotation.types import Annotation
 from wholeslidedata.data.dataset import WholeSlideDataSet
 from wholeslidedata.data.files import WholeSlideAnnotationFile
@@ -24,7 +24,7 @@ from wsi_data.wholeslidedata.files import (
     MyWholeSlideImageFile,
 )
 
-from .parser import QuPathAnnotationParser
+from .parser import _CheckedQuPathAnnotationParser
 from .samplers import (
     BatchOneTimeReferenceSampler,
     MultiResPatchSampler,
@@ -47,11 +47,29 @@ def _check_slide_type(file_type):
         raise ValueError(f"file_type must be 'mrwsi' or 'wsi', got {file_type!r}")
 
 
+def _check_annotation_extension(name):
+    if not str(name).endswith(".geojson"):
+        raise ValueError(f"Only annotation files that end in '.geojson' can be read, got {str(name)!r}")
+
+
+def _tile_parser(labels, tile_size, ratio, stride_overlap_percentage, intersection_percentage):
+    """Reads QuPath files and cuts their annotations into tiles."""
+    tiles = MaskedTiledAnnotationCallback(
+        tile_size=tile_size,
+        ratio=ratio,
+        overlap=int(tile_size * stride_overlap_percentage),
+        intersection_percentage=intersection_percentage,
+        label_names=Labels.create(labels).names,
+        full_coverage=True,
+    )
+    return _CheckedQuPathAnnotationParser(labels=labels, callbacks=(tiles,))
+
+
 def create_batch_sampler(
     slides_dir: Union[str, Path] = None,
     annotations_dir: Union[str, Path] = None,
-    image_files: List[Union[str, Path]] = None,
-    annotation_files: List[Union[str, Path]] = None,
+    image_files: List[Union[str, Path, File]] = None,
+    annotation_files: List[Union[str, Path, File]] = None,
     slide_extension=".ndpi",
     ann_extension=".geojson",
     file_type: str = "mrwsi",
@@ -59,7 +77,7 @@ def create_batch_sampler(
     stride_overlap_percentage: float = 0.0,
     intersection_percentage: float = 1.0,
     batch_size: int = 1,
-    labels: Union[Dict[str, int], None] = None,
+    labels: Union[Dict[str, int], List[str], Labels, None] = None,
     spacing: Union[Dict[str, float], float, None] = None,
     ratio: int = 1,
     random_annotations: bool = False,
@@ -82,18 +100,21 @@ def create_batch_sampler(
 
     :param slides_dir: folder with the slides. Files with "mask" in their name are left out.
     :param annotations_dir: folder with the annotations. Files with "tif" in their name are left out.
-    :param image_files: slide file objects (not paths), instead of the folders; needs annotation_files. The folders,
-        extensions, stride_overlap_percentage, intersection_percentage and ratio are then not used.
-    :param annotation_files: WholeSlideAnnotationFile objects (not paths) for image_files. Each needs a parser that
-        cuts the annotations into tiles; otherwise there is one tile at the centre of each annotation.
+    :param image_files: paths of the slides, or slide file objects, instead of the folders; needs annotation_files. The
+        folders and extensions are then not used.
+    :param annotation_files: paths of the QuPath files (`.geojson`) for image_files, which are cut into tiles like those
+        of a folder. Or WholeSlideAnnotationFile objects: each needs a parser that cuts the annotations into tiles;
+        otherwise there is one tile at the centre of each annotation. The settings of the tiles (overlap,
+        intersection_percentage and ratio) are not used for these objects.
     :param slide_extension: text that the names of the slides must contain
-    :param ann_extension: extension of the annotation files. Only the value ".geojson" works.
+    :param ann_extension: text that the names of the annotation files must contain. It must end in ".geojson".
     :param file_type: "mrwsi" for spacings with names, "wsi" for one spacing
     :param tile_size: width and height of a tile, in pixels at each spacing
     :param stride_overlap_percentage: part of a tile that overlaps with the next one, from 0 to below 1
     :param intersection_percentage: part of a tile, from 0 to 1, that must lie inside the annotation to keep it
     :param batch_size: number of tiles in a batch
-    :param labels: number in the masks for each label; {"tissue": 1, "tumor": 2} by default. Pixels without annotation
+    :param labels: number in the masks for each label; {"tissue": 1, "tumor": 2} by default. A list of names gets the
+        numbers 1, 2, ...; a Labels object of `wholeslidedata` works too. Pixels without annotation
         are 0. Annotations with other labels are left out. Annotation files with a parser object use the labels of
         that object instead.
     :param spacing: µm per pixel: a dictionary by name with "target" for "mrwsi", by default
@@ -106,8 +127,9 @@ def create_batch_sampler(
         tiles, and `batch_sampler.batch(references)` reads them. It returns two object arrays, images and masks, with
         one dictionary {(name, spacing): {(tile_size, tile_size, 3): array}} for each tile; for "wsi" the first key is
         only the spacing. Images are uint8 (tile_size, tile_size, 3), masks uint8 (tile_size, tile_size). To start
-        again, create new samplers: with random_annotations, `reset()` does not bring back the used tiles.
-    :raises ValueError: if file_type is not "mrwsi" or "wsi"
+        again with the same order, call `reference_sampler.reset()`.
+    :raises ValueError: if file_type is not "mrwsi" or "wsi", an annotation file is not a `.geojson` file, or a slide
+        has no annotations with these labels or none with room for a tile
     :raises TypeError: if image_files has slides that cannot be used with "wsi"
     """
     _check_slide_type(file_type)
@@ -123,7 +145,10 @@ def create_batch_sampler(
             spacing, float
         ), "Only one spacing is allowed for Uniresolution-WSI."
 
+    tiling = (labels, tile_size, ratio, stride_overlap_percentage, intersection_percentage)
+
     if image_files is None:
+        _check_annotation_extension(ann_extension)
         assert (
             slides_dir is not None and annotations_dir is not None
         ), "If 'image_files' is None then 'slides_dir' and 'annotations_dir' should be provided."
@@ -139,37 +164,39 @@ def create_batch_sampler(
             image_backend="openslide",
         )
 
-        if ann_extension == ".geojson":
-            parser = QuPathAnnotationParser
-        else:
-            parser = AnnotationParser
-        parser = parser(
-            labels=labels,
-            callbacks=(
-                MaskedTiledAnnotationCallback(
-                    tile_size=tile_size,
-                    ratio=ratio,
-                    overlap=int(tile_size * stride_overlap_percentage),
-                    intersection_percentage=intersection_percentage,
-                    label_names=list(labels.keys()),
-                    full_coverage=True,
-                ),
-            ),
-        )
         annotation_files = whole_slide_files_from_folder_factory(
             annotations_dir,
             "wsa",
             excludes=["tif"],
             filters=[ann_extension],
-            annotation_parser=parser,
+            annotation_parser=_tile_parser(*tiling),
         )
     else:
         assert annotation_files is not None
+        image_files, annotation_files = list(image_files), list(annotation_files)
+        # Files are only matched if their modes are equal, so a path gets the mode of the file object with its name.
+        modes = {file.path.stem: file.mode for file in image_files + annotation_files if isinstance(file, File)}
+        image_files = [
+            FILE_TYPES[file_type](modes.get(Path(file).stem, "default"), file, image_backend="openslide")
+            if isinstance(file, (str, Path))
+            else file
+            for file in image_files
+        ]
+        annotation_paths = [file for file in annotation_files if isinstance(file, (str, Path))]
+        for path in annotation_paths:
+            _check_annotation_extension(path)
+        parser = _tile_parser(*tiling) if annotation_paths else None
+        annotation_files = [
+            WholeSlideAnnotationFile(modes.get(Path(file).stem, "default"), file, annotation_parser=parser)
+            if isinstance(file, (str, Path))
+            else file
+            for file in annotation_files
+        ]
         # The slides of wholeslidedata's own WholeSlideImageFile cannot resize a tile to the asked spacing.
         if file_type == "wsi" and not all(
             isinstance(file, (MyWholeSlideImageFile, MultiResWholeSlideImageFile)) for file in image_files
         ):
-            raise TypeError("With file_type='wsi', image_files must be MyWholeSlideImageFile objects")
+            raise TypeError("With file_type='wsi', image_files must be paths or MyWholeSlideImageFile objects")
 
     associations = associate_files(image_files, annotation_files, exact_match=True)
 
@@ -391,8 +418,8 @@ def draw_relative_annotations(
 
     :param image: PIL image or NumPy array
     :param annotations: annotations to draw, in pixels of level 0
-    :param use_base_coordinates: move every annotation so that its bounding box starts at (0, 0). This cannot be used
-        together with plot_mask.
+    :param use_base_coordinates: move every annotation so that its bounding box starts at (0, 0). With plot_mask, this
+        is the bounding box of the tile.
     :param scale: number of pixels of the image for each pixel of level 0
     :param relative_bounds: position (x, y) subtracted from the coordinates before scale, usually the upper left corner
         of the image in pixels of level 0
@@ -414,19 +441,17 @@ def draw_relative_annotations(
         _image = image.copy()
 
     for annotation in annotations:
+        origin = np.array(relative_bounds)
         if plot_mask:
             coordinates = annotation.mask_coordinates
+            if use_base_coordinates:
+                origin = origin + annotation.bounds[:2]
         elif use_base_coordinates:
             coordinates = [annotation.base_coordinates]
         else:
             coordinates = [annotation.coordinates]
 
-        if plot_mask and use_base_coordinates:
-            coordinates = [coordinates - annotation.bounds[:2]]
-        else:
-            coordinates = [
-                (coord - np.array(relative_bounds)) * scale for coord in coordinates
-            ]
+        coordinates = [(coord - origin) * scale for coord in coordinates]
 
         if annotation.type == "point":
             draw = ImageDraw.Draw(_image)
@@ -442,7 +467,7 @@ def draw_relative_annotations(
                 xy = [tuple(_xy) for _xy in coord]
                 if holes:
                     holes = [
-                        [tuple(_xy) for _xy in (hole - np.array(relative_bounds)) * scale]
+                        [tuple(_xy) for _xy in (hole - origin) * scale]
                         for hole in holes
                     ]
                     if fill_color:
@@ -499,20 +524,22 @@ def get_files(
     :param annotations_dir: folder with the annotations. Files with "tif" in their name are left out. None gives no
         annotations.
     :param tile_size: width and height of a tile, in pixels at the spacing at which the tiles will be read
-    :param labels: number for each label, {"tissue": 1} by default. Annotations with other labels are left out.
+    :param labels: number for each label, {"tissue": 1} by default; also a list of names, which get the numbers 1, 2,
+        ..., or a Labels object of `wholeslidedata`. Annotations with other labels are left out.
     :param stride_overlap_percentage: part of a tile that overlaps with the next one, from 0 to below 1
     :param intersection_percentage: part of a tile, from 0 to 1, that must lie inside the annotation to keep it
     :param ratio: spacing of the tiles divided by the spacing of level 0, for example 2 for 0.5 and 0.25
     :param file_type: "mrwsi" for MultiResWholeSlideImageFile, "wsi" for MyWholeSlideImageFile
     :param slide_extension: text that the names of the slides must contain
-    :param ann_extension: extension of the annotation files. Only the value ".geojson" works.
+    :param ann_extension: text that the names of the annotation files must contain. It must end in ".geojson".
     :param tiled: if False, do not cut the annotations into tiles
     :param return_raw_annotation: also return the annotation files without tiles, with segmentation_labels
     :param segmentation_labels: labels for return_raw_annotation, {"tissue": 1, "tumor": 2} by default
     :return: a tuple (slide files, annotation files), or with return_raw_annotation
         (slide files, annotation files, annotation files without tiles). A list is None if its folder was not given.
     :raises NoSourceFilesInFolderError: if a folder has no matching file (an error of `sourcelib`)
-    :raises ValueError: if file_type is wrong and slides_dir is given
+    :raises ValueError: if file_type is wrong and slides_dir is given, or ann_extension does not end in `.geojson`.
+        Opening an annotation file raises it too, if no annotation has the labels or none has room for a tile.
     """
     image_files = None
     annotation_files = None
@@ -533,33 +560,19 @@ def get_files(
         )
 
     if annotations_dir is not None:
+        _check_annotation_extension(ann_extension)
         if labels is None:
             labels = {"tissue": 1}
-        if ann_extension == ".geojson":
-            parser = QuPathAnnotationParser
+        if tiled:
+            parser = _tile_parser(labels, tile_size, ratio, stride_overlap_percentage, intersection_percentage)
         else:
-            parser = AnnotationParser
-
-        _parser = parser(
-            labels=labels,
-            callbacks=(
-                MaskedTiledAnnotationCallback(
-                    tile_size=tile_size,
-                    label_names=list(labels.keys()),
-                    ratio=ratio,
-                    overlap=int(tile_size * stride_overlap_percentage),
-                    intersection_percentage=intersection_percentage,
-                    full_coverage=True,
-                ),
-            ) if tiled
-            else None,
-        )
+            parser = _CheckedQuPathAnnotationParser(labels=labels)
         annotation_files = whole_slide_files_from_folder_factory(
             annotations_dir,
             "wsa",
             excludes=["tif"],
             filters=[ann_extension],
-            annotation_parser=_parser,
+            annotation_parser=parser,
         )
 
         if return_raw_annotation:
@@ -570,10 +583,7 @@ def get_files(
                 "wsa",
                 excludes=["tif"],
                 filters=[ann_extension],
-                annotation_parser=parser(
-                    labels=segmentation_labels,
-                    callbacks=None,
-                ),
+                annotation_parser=_CheckedQuPathAnnotationParser(labels=segmentation_labels),
             )
 
     if return_raw_annotation:

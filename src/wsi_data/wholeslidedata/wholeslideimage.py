@@ -14,22 +14,11 @@ from wholeslidedata.image.spacings import take_closest_level
 from wholeslidedata.image.wholeslideimage import WholeSlideImage
 
 from .callbacks import AnnotationMaskSampler
-from .parser import QuPathAnnotationParser
+from .parser import _CheckedQuPathAnnotationParser
 from .tile import plan_tile_at_level
 
 if TYPE_CHECKING:
     from ..tissue_segmentation import CNNTissueSegmentor
-
-
-class _SlideAnnotationParser(QuPathAnnotationParser):
-    """Raises a clear error if nothing is found; WholeSlideAnnotation fails later with an unclear one."""
-
-    def parse(self, path, spacing=None):
-        annotations = super().parse(path, spacing)
-        if not annotations:
-            wanted = "" if self._labels is None else f" with the labels {self._labels.names}"
-            raise ValueError(f"{path} has no annotations{wanted}")
-        return annotations
 
 
 class MultiResWholeSlideImage(WholeSlideImage):
@@ -47,13 +36,13 @@ class MultiResWholeSlideImage(WholeSlideImage):
         self,
         path: Union[Path, str],
         backend: Union[WholeSlideImageBackend, str] = "openslide",
-        annotation_path=None,
+        annotation_path: Union[Path, str, None] = None,
         labels=None,
     ):
         """
         :param path: the slide file
         :param backend: library that reads the slide, such as "openslide", or a backend class of `wholeslidedata`
-        :param annotation_path: QuPath file (`.geojson`) with annotations, as text, not as a Path object
+        :param annotation_path: QuPath file (`.geojson`) with annotations
         :param labels: number in the masks for each label to read, for example {"tumor": 1}. Annotations with other
             labels are left out. By default all labels are read, with the numbers 1, 2, ... in alphabetical order, see
             QuPathAnnotationParser.
@@ -63,10 +52,10 @@ class MultiResWholeSlideImage(WholeSlideImage):
 
         self.annotation = None
         if annotation_path:
-            assert annotation_path.endswith(
+            assert str(annotation_path).endswith(
                 ".geojson"
             ), "Annotation must be a geojson file."
-            self._annotation_parser = _SlideAnnotationParser(labels=labels)
+            self._annotation_parser = _CheckedQuPathAnnotationParser(labels=labels)
             self.annotation = WholeSlideAnnotation(
                 annotation_path=annotation_path,
                 parser=self._annotation_parser,
@@ -164,7 +153,7 @@ class MultiResWholeSlideImage(WholeSlideImage):
         closest_level, rescale = self._find_level(spacing)
         if rescale:
             warnings.warn(
-                f"spacing {spacing} outside margin (0.3%) for {self._spacings}, returning left bisected spacing."
+                f"spacing {spacing} outside margin (30%) for {self._spacings}, returning left bisected spacing."
             )
 
         if return_rescaling:

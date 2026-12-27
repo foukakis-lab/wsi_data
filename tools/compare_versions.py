@@ -494,7 +494,9 @@ class Version:
 
     @staticmethod
     def _areas(file) -> list:
-        areas = file._annotation_parser.parse(file.path)  # not file.open(), which fails for a file without areas
+        # Not file.open(), which fails for a file without areas. The new version also has a parse that fails.
+        parser = file._annotation_parser
+        areas = getattr(parser, "parse_unchecked", parser.parse)(file.path)
         return [area for area in areas if area.type == "polygon"]
 
     def _record_reads(self, backend) -> None:
@@ -992,6 +994,8 @@ def read_settings(path) -> dict:
             need(all(set(limit) == set(spacings) for limit in limits)
                  and all(type(value) in (int, float) for limit in limits for value in limit.values()),
                  "A limit of a filter needs a number for every spacing, and for no other one.")
+            need(all(0 <= value <= 1 for value in (filters.get("tissue_percentage") or {}).values()),
+                 'A limit "tissue_percentage" must be a fraction from 0 to 1.')
             blur = filters.get("blurriness_threshold")
             need(len(spacings) > 1 or not blur or type(blur["target"]) is int,
                  'With one spacing, the limit "blurriness_threshold" must be a whole number.')

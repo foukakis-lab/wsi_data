@@ -10,7 +10,9 @@ from unittest import mock
 import warnings
 
 import numpy as np
+from wholeslidedata.annotation.labels import Labels
 from wholeslidedata.data.files import WholeSlideAnnotationFile
+from wholeslidedata.data.mode import WholeSlideMode
 from wholeslidedata.interoperability.qupath.parser import QuPathAnnotationParser as OriginalParser
 
 from test_wholeslideimage import SyntheticBackend
@@ -158,6 +160,213 @@ class TestLabelNumbers(unittest.TestCase):
                             for mask in sizes.values() for number in np.unique(mask).tolist()
                         }
                     self.assertEqual(sorted(found), expected)
+
+    def test_batch_sampler_with_paths(self) -> None:
+        """Paths are read like the files of a folder, whatever their names, and can be mixed with file objects."""
+        paths = [self.path.with_name(f"{name}.geojson") for name in ("mask_tif", "b")]
+        self.write("tissue", "tumor")
+        for path in paths:
+            path.write_text(self.path.read_text())
+
+        def make(cls):
+            return lambda mode, path, image_backend: cls(mode, path, image_backend=SyntheticBackend)
+
+        def count(references) -> int:
+            return sum(len(batch) for batch in iter(references.batch, []))
+
+        for file_type, cls in FILES.items():
+            slides = [path.with_suffix(".tif") for path in paths]
+            spacing = {"target": 0.25} if file_type == "mrwsi" else 0.25
+            settings = dict(file_type=file_type, tile_size=20, spacing=spacing)
+            with mock.patch.dict(utils.FILE_TYPES, {file_type: make(cls)}):
+                for given in (paths, [str(path) for path in paths]):
+                    batches, references, _ = utils.create_batch_sampler(
+                        image_files=[slides[0], str(slides[1])], annotation_files=given, **settings
+                    )
+                    one, _, _ = utils.create_batch_sampler(
+                        image_files=slides[:1], annotation_files=paths[:1], **settings
+                    )
+                    self.assertEqual((len(batches.dataset), len(one.dataset)), (2, 1))
+                    self.assertGreater(len(references), 4)  # tiles, not one for each of the 4 outlines
+                    found = set()
+                    while chosen := references.batch():
+                        _, (sample,) = batches.batch(chosen)
+                        for sizes in sample.values():
+                            found.update(*(np.unique(mask).tolist() for mask in sizes.values()))
+                    self.assertEqual(found, {1, 2})
+
+                own = QuPathAnnotationParser(labels={"tissue": 8, "tumor": 9})  # without tiles
+                _, references, _ = utils.create_batch_sampler(
+                    image_files=[cls("default", slides[0], image_backend=SyntheticBackend), slides[1]],
+                    annotation_files=[WholeSlideAnnotationFile("default", paths[0], annotation_parser=own), paths[1]],
+                    **settings,
+                )
+                mixed = count(references)
+                _, references, _ = utils.create_batch_sampler(
+                    image_files=slides[1:], annotation_files=paths[1:], **settings
+                )
+                self.assertEqual(mixed, 2 + count(references))
+
+    def test_paths_and_folders_give_the_same_tiles_and_masks(self) -> None:
+        self.write("tissue", "tumor", "tissue")
+        self.path.with_suffix(".tif").touch()
+        folder, find = self.path.parent, utils.whole_slide_files_from_folder_factory
+
+        def find_synthetic(*args, **settings):
+            if "image_backend" in settings:
+                settings["image_backend"] = SyntheticBackend
+            return find(*args, **settings)
+
+        def make(mode, path, image_backend):
+            return MultiResWholeSlideImageFile(mode, path, image_backend=SyntheticBackend)
+
+        settings = dict(
+            tile_size=20, spacing={"target": 0.5}, ratio=2, stride_overlap_percentage=0.5, intersection_percentage=0.4
+        )
+        results = []
+        with (
+            mock.patch.object(utils, "whole_slide_files_from_folder_factory", find_synthetic),
+            mock.patch.dict(utils.FILE_TYPES, {"mrwsi": make}),
+        ):
+            given = {"image_files": [self.path.with_suffix(".tif")], "annotation_files": [self.path]}
+            batches, references, _ = utils.create_batch_sampler(**given, **settings)
+        with mock.patch.object(utils, "whole_slide_files_from_folder_factory", find_synthetic):
+            of_folder = utils.create_batch_sampler(folder, folder, slide_extension=".tif", **settings)
+        for sampler, chosen in ((batches, references), of_folder[:2]):
+            items = [item for batch in iter(chosen.batch, []) for item in batch]
+            read = [sampler.batch([item]) for item in items]
+            results.append(([str(item) for item in items], [
+                array for arrays in read for part in arrays for sizes in part[0].values() for array in sizes.values()
+            ]))
+        (points, arrays), (expected_points, expected_arrays) = results
+        self.assertGreater(len(points), 3)
+        self.assertEqual(points, expected_points)
+        self.assertEqual(len(arrays), len(expected_arrays))
+        for array, expected in zip(arrays, expected_arrays):
+            np.testing.assert_array_equal(array, expected)
+
+    def test_labels_in_every_form_are_cut_into_tiles(self) -> None:
+        self.write("tissue", "Tumor")
+        labels = {"tissue": 1, "Tumor": 2}
+        found = []
+        for given in (labels, list(labels), Labels.create(labels)):
+            (file,) = utils.get_files(annotations_dir=self.path.parent, labels=given, tile_size=20)[1]
+            found.append([(*numbers([tile]), tuple(tile.bounds)) for tile in file.open().annotations])
+        self.assertGreater(len(found[0]), 4)
+        self.assertEqual(found[1:], [found[0]] * 2)
+
+    def test_labels_in_every_form_give_the_same_batches(self) -> None:
+        self.write("tissue", "Tumor")
+        labels = {"tissue": 1, "Tumor": 2}
+
+        def make(mode, path, image_backend):
+            return MultiResWholeSlideImageFile(mode, path, image_backend=SyntheticBackend)
+
+        found = []
+        for given in (labels, list(labels), Labels.create(labels)):
+            with mock.patch.dict(utils.FILE_TYPES, {"mrwsi": make}):
+                batches, references, _ = utils.create_batch_sampler(
+                    image_files=[self.path.with_suffix(".tif")],
+                    annotation_files=[self.path],
+                    labels=given,
+                    tile_size=20,
+                    spacing={"target": 0.25},
+                )
+            masks = []
+            for chosen in iter(references.batch, []):
+                _, (sample,) = batches.batch(chosen)
+                masks += [mask for sizes in sample.values() for mask in sizes.values()]
+            found.append(np.stack(masks))
+        self.assertGreater(len(found[0]), 4)
+        self.assertEqual(np.unique(found[0]).tolist(), [1, 2])
+        for masks in found[1:]:
+            np.testing.assert_array_equal(masks, found[0])
+
+    def test_file_objects_keep_their_mode_and_parser(self) -> None:
+        """A path gets the mode of the object with its name; `labels` are not checked if there are only objects."""
+        self.write("tissue")
+        slide = self.path.with_suffix(".tif")
+        own = QuPathAnnotationParser(labels={"tissue": 1})
+
+        def make(mode, path, image_backend):
+            return MultiResWholeSlideImageFile(mode, path, image_backend=SyntheticBackend)
+
+        for mode in ("default", "training", WholeSlideMode.default):
+            slide_object = make(mode, slide, None)
+            annotation_object = WholeSlideAnnotationFile(mode, self.path, annotation_parser=own)
+            for slides, annotations, labels in (
+                (slide_object, annotation_object, {"tissue": np.int64(1)}),
+                (slide_object, self.path, {"tissue": 1}),
+                (slide, annotation_object, {"tissue": 1}),
+            ):
+                with self.subTest(mode=mode, slides=slides, annotations=annotations), mock.patch.dict(
+                    utils.FILE_TYPES, {"mrwsi": make}
+                ):
+                    _, references, _ = utils.create_batch_sampler(
+                        image_files=[slides], annotation_files=[annotations], labels=labels, tile_size=20
+                    )
+                    self.assertGreater(len(references.batch()), 0)
+
+    def test_other_annotation_files_are_refused_at_once(self) -> None:
+        folder = self.path.parent
+        for name in (".xml", ".json", ".GEOJSON"):
+            for read in (
+                lambda: utils.get_files(annotations_dir=folder, ann_extension=name),
+                lambda: utils.create_batch_sampler(folder, folder, ann_extension=name),
+                lambda: utils.create_batch_sampler(image_files=["a.tif"], annotation_files=[folder / f"a{name}"]),
+            ):
+                with self.subTest(name), self.assertRaisesRegex(ValueError, r"end in '\.geojson'.*" + name):
+                    read()
+
+    def test_nothing_usable_in_a_folder_is_a_clear_error(self) -> None:
+        folder = self.path.parent
+        self.write("tissue")
+        parser = QuPathAnnotationParser(labels={"other": 1})
+        self.assertEqual(parser.parse(self.path), [])
+        nothing = r"s1\.geojson has no annotations with the labels \['other'\]$"
+        too_small = r"s1\.geojson has annotations with the labels \['tissue'\], but none has room for a tile$"
+
+        def make(mode, path, image_backend):
+            return MultiResWholeSlideImageFile(mode, path, image_backend=SyntheticBackend)
+
+        for labels, tile_size, message in (({"other": 1}, 20, nothing), ({"tissue": 1}, 5000, too_small)):
+            settings = dict(labels=labels, tile_size=tile_size)
+            (file,) = utils.get_files(annotations_dir=folder, **settings)[1]
+            with self.subTest(message):
+                with self.assertRaisesRegex(ValueError, message):
+                    file.open()
+                with mock.patch.dict(utils.FILE_TYPES, {"mrwsi": make}), self.assertRaisesRegex(ValueError, message):
+                    utils.create_batch_sampler(
+                        image_files=[self.path.with_suffix(".tif")], annotation_files=[self.path], **settings
+                    )
+        _, _, (raw,) = utils.get_files(
+            annotations_dir=folder, return_raw_annotation=True, segmentation_labels={"other": 1}
+        )
+        with self.assertRaisesRegex(ValueError, nothing):
+            raw.open()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            self.path.write_text("")
+            (file,) = utils.get_files(annotations_dir=folder)[1]
+            with self.assertRaisesRegex(ValueError, r"has no annotations with the labels \['tissue'\]$"):
+                file.open()
+
+    def test_an_annotation_path_can_be_a_path_or_text(self) -> None:
+        self.write("tumor")
+        for path in (self.path, str(self.path)):
+            slide = MultiResWholeSlideImage(self.path.with_suffix(".tif"), SyntheticBackend, annotation_path=path)
+            self.assertEqual(numbers(slide.annotation.annotations), [("tumor", 1)])
+        with self.assertRaisesRegex(AssertionError, "geojson"):
+            MultiResWholeSlideImage(self.path.with_suffix(".tif"), SyntheticBackend, annotation_path=Path("a.xml"))
+
+    def test_slide_files_use_openslide_by_default(self) -> None:
+        for file_type, cls in FILES.items():
+            for settings in ({}, {"image_backend": None}, {"image_backend": "openslide"}):
+                with self.subTest(file_type, settings=settings), mock.patch(
+                    f"wsi_data.wholeslidedata.files.{cls.__name__.removesuffix('File')}"
+                ) as opened:
+                    cls("default", self.path.with_suffix(".tif"), **settings).open()
+                    self.assertEqual(opened.call_args.args[1], "openslide")
 
 
 if __name__ == "__main__":

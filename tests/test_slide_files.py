@@ -26,6 +26,7 @@ from wsi_data.datasets.wsi_datasets import Single_WSI_Dataset
 from wsi_data.wholeslidedata import utils
 from wsi_data.wholeslidedata.callbacks import AnnotationMaskSampler, MaskedTiledAnnotationCallback
 from wsi_data.wholeslidedata.files import MultiResWholeSlideImageFile, MyWholeSlideImageFile
+from wsi_data.wholeslidedata.samplers import RandomOneTimeAnnotationSampler
 from wsi_data.wholeslidedata.wholeslideimage import MultiResWholeSlideImage, MyWholeSlideImage
 
 # By extension in the order of EXTENSIONS, then in natural order.
@@ -370,6 +371,23 @@ class TestTileMasks(SlideFolder):
                 self.assertEqual(sizes, expected)
                 self.assertEqual(references.batch(), [])
                 self.assertEqual(len(references), len(expected))
+
+    def test_reset_brings_back_all_random_annotations(self) -> None:
+        counts = {"one": 6, "two": 3}
+        sampler = RandomOneTimeAnnotationSampler(counts, seed=5)
+
+        def read(number=99) -> list:
+            return [next(sampler)(label) for label, count in counts.items() for _ in range(min(number, count))]
+
+        first = read()
+        self.assertEqual((sorted(first[:6]), sorted(first[6:])), (list(range(6)), list(range(3))))
+        self.assertEqual([next(sampler)(label) for label in counts], [None, None])
+        sampler.reset()
+        self.assertEqual(read(), first)
+        sampler.reset()
+        read(2)
+        sampler.reset()  # also in the middle of a pass
+        self.assertEqual(read(), first)
 
     def test_a_callback_for_each_label(self) -> None:
         shapes = ("one", self.SQUARE), ("two", box(200, 200, 300, 250))
