@@ -6,6 +6,7 @@ import warnings
 
 import albumentations as A
 from albumentations.pytorch import ToTensorV2
+from he_preprocessing.tissue import is_blurry
 import numpy as np
 from torchvision import transforms as T
 
@@ -71,6 +72,40 @@ def orientations(array: np.ndarray) -> list:
 
 def compose(*transforms, seed=None, targets=BOTH) -> A.Compose:
     return A.Compose(list(transforms), additional_targets=targets, seed=seed)
+
+
+class TestNumbers(unittest.TestCase):
+    """One spacing and one blur limit can be whole or decimal numbers."""
+
+    def dataset(self, spacing=0.5, **settings) -> Single_WSI_Dataset:
+        tiles = {"target": tissue(SIZE, SIZE)}
+        annotations = [SimpleNamespace(center=(500, 480))]
+        return Single_WSI_Dataset(FakeFile(tiles, MASKS, False), annotations, SIZE, spacing, **settings)
+
+    def test_one_spacing(self) -> None:
+        for given in (1, 1.0, np.int64(1), {"target": 1}, {"target": 1, "context": None}):
+            with self.subTest(given=given):
+                dataset = self.dataset(given)
+                self.assertIs(type(dataset.spacing), float)
+                self.assertEqual(dataset[0]["target"]["spacing"], 1.0)
+        for given in (True, False, "1", {"target": True}):
+            with self.subTest(given=given), self.assertRaisesRegex(AssertionError, "one spacing"):
+                self.dataset(given)
+
+    def test_several_spacings_stay_as_given(self) -> None:
+        given = {"target": 1, "context": 2}
+        dataset = Single_WSI_Dataset(FakeFile({}, {}, True), [], SIZE, given)
+        self.assertEqual([type(value) for value in dataset.spacing.values()], [int, int])
+
+    def test_blur_limit(self) -> None:
+        variance = float(is_blurry(tissue(SIZE, SIZE), 0, normalize=False, verbose=1)[1])
+        for limit, kept in ((variance - 0.01, True), (variance + 0.01, False), (0, True), (10**9, False)):
+            with self.subTest(limit=limit):
+                item = self.dataset(blurriness_threshold=limit)[0]
+                self.assertEqual(item["target"]["img_array"] is not None, kept)
+        for limit in (True, False, "50"):
+            with self.subTest(limit=limit), self.assertRaisesRegex(AssertionError, "one number"):
+                self.dataset(blurriness_threshold=limit)
 
 
 class TestTransforms(unittest.TestCase):
@@ -285,6 +320,18 @@ class TestRejectedTiles(unittest.TestCase):
         self.assertEqual(tuple(batch["context"]["img_array"].shape), (2, SIZE, SIZE, 3))
         self.assertEqual(tuple(batch["target"]["mask_array"].shape), (2, SIZE, SIZE))
         self.assertEqual(Single_WSI_Dataset.collate_fn(rejected), [])
+
+
+class TestTissuePercentage(unittest.TestCase):
+    def test_only_fractions(self) -> None:
+        for limit in (50, 1.01, -0.1, float("nan")):
+            for limits, multires in ((limit, False), ({"target": 0.5, "context": limit}, True)):
+                with self.subTest(limits=limits), self.assertRaisesRegex(ValueError, "fraction from 0 to 1"):
+                    make(None, multires, tissue_percentage=limits)
+        for limit in (None, 0, 0.5, 1, np.float32(0.5)):
+            for limits, multires in ((limit, False), ({"target": 0.5, "context": limit}, True)):
+                with self.subTest(limits=limits):
+                    self.assertEqual(make(None, multires, tissue_percentage=limits).tissue_percentage, limits)
 
 
 class TestOneSpacingOfAMultiresolutionFile(unittest.TestCase):

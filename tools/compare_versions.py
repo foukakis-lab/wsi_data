@@ -40,7 +40,7 @@ Example of settings.json:
 - "filters": the arguments of Single_WSI_Dataset. The numbers above are only an example, use those of your training. A
   limit needs a number for every spacing; with one spacing, write it as {"target": number}. If the limits
   reject no image, or all images of a spacing, the comparison is not complete: use a higher "tiles_per_slide" (at most
-  200) or other slides. With one spacing, "blurriness_threshold" must be a whole number, as both versions require.
+  200) or other slides. With one spacing, "blurriness_threshold" must be a whole number, as the old version requires.
   "grays", "remove_microtome_artifacts", "stain_norm" and "tileSize" must be off: they are different by intention.
 - "hdf5": the arguments of the HDF5 datasets. The script writes the tiles into temporary files for this check.
 - One run covers one "slide_extension".
@@ -494,7 +494,9 @@ class Version:
 
     @staticmethod
     def _areas(file) -> list:
-        areas = file._annotation_parser.parse(file.path)  # not file.open(), which fails for a file without areas
+        # Not file.open(), which fails for a file without areas. The new version also has a parse that fails.
+        parser = file._annotation_parser
+        areas = getattr(parser, "parse_unchecked", parser.parse)(file.path)
         return [area for area in areas if area.type == "polygon"]
 
     def _record_reads(self, backend) -> None:
@@ -977,7 +979,7 @@ def read_settings(path) -> dict:
              'The numbers in "labels" must be whole numbers from 0 to 255.')
         need(all(type(value) in (int, float) and value > 0 for value in spacings.values()),
              'The values in "spacings" must be numbers above 0.')
-        settings["spacings"] = {name: float(value) for name, value in spacings.items()}  # the package requires this
+        settings["spacings"] = {name: float(value) for name, value in spacings.items()}  # the old version requires this
         settings["labels"] = {name.lower(): value for name, value in labels.items()}
         need(len(settings["labels"]) == len(labels), 'The names in "labels" must differ in more than capitals.')
         size, tiles = settings["tile_size"], settings["tiles_per_slide"]
@@ -992,6 +994,8 @@ def read_settings(path) -> dict:
             need(all(set(limit) == set(spacings) for limit in limits)
                  and all(type(value) in (int, float) for limit in limits for value in limit.values()),
                  "A limit of a filter needs a number for every spacing, and for no other one.")
+            need(all(0 <= value <= 1 for value in (filters.get("tissue_percentage") or {}).values()),
+                 'A limit "tissue_percentage" must be a fraction from 0 to 1.')
             blur = filters.get("blurriness_threshold")
             need(len(spacings) > 1 or not blur or type(blur["target"]) is int,
                  'With one spacing, the limit "blurriness_threshold" must be a whole number.')

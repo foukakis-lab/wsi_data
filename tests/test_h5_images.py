@@ -171,6 +171,10 @@ class TestTransforms(ImageFiles):
 
 
 class TestOpenFiles(ImageFiles):
+    def test_the_file_is_required(self) -> None:
+        with self.assertRaisesRegex(TypeError, "h5_file"):
+            Single_H5_Image_Dataset()
+
     def test_reading_after_close(self) -> None:
         dataset = self.single()
         dataset.close()

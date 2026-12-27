@@ -13,7 +13,7 @@ batch_sampler, reference_sampler, _ = create_batch_sampler(
     batch_size=8,
     random_annotations=True,
 )
-print(len(reference_sampler))  # 25
+print(len(reference_sampler))  # 4
 sizes = []
 while references := reference_sampler.batch():
     images, masks = batch_sampler.batch(references)

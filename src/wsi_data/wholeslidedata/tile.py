@@ -69,9 +69,8 @@ def plan_tile(
     if rescale:
         if spacings[level] > spacing:
             level = max(0, level - 1)
-        # Legacy wording says "0.3%", though the threshold multiplier is actually 30% (0.3).
         warnings.warn(
-            f"spacing {spacing} outside margin (0.3%) for {list(spacings)}, "
+            f"spacing {spacing} outside margin (30%) for {list(spacings)}, "
             "returning left bisected spacing.",
             UserWarning,
             stacklevel=2,

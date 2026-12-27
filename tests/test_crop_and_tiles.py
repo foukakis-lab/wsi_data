@@ -234,6 +234,19 @@ class TestHoles(unittest.TestCase):
             expected(60, ((5, 5, 55, 55), GREEN), ((15, 25, 35, 45), GREY)),
         )
 
+    def test_base_coordinates_with_plot_mask(self) -> None:
+        """The box of the tile starts at (0, 0), also for its holes, before relative_bounds and scale."""
+        found = holed_tiles(box(200, 300, 300, 400), box(220, 340, 260, 380))
+        for scale, bounds, *areas in (
+            (1, [0, 0], ((0, 0, 100, 100), GREEN), ((20, 40, 60, 80), GREY)),
+            (0.5, [-10, -10], ((5, 5, 55, 55), GREEN), ((15, 25, 35, 45), GREY)),
+        ):
+            with self.subTest(scale=scale):
+                np.testing.assert_array_equal(
+                    draw(found, size=110, scale=scale, relative_bounds=bounds, use_base_coordinates=True),
+                    expected(110, *areas),
+                )
+
     def test_tiles_without_holes(self) -> None:
         (tile,) = tiles(box(0, 0, 80, 80), tile_size=100)
         self.assert_holes(tile, [[]])

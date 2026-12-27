@@ -1,5 +1,6 @@
 """Slide order, labels and survival columns of FeatureDatasetHDF5."""
 from pathlib import Path
+import shutil
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -83,12 +84,89 @@ class TestSlides(FeatureFiles):
                 self.assertEqual([b["index"].tolist() for b in batches], [[[0], [1]], [[2], [3]]])
 
 
+class TestByName(FeatureFiles):
+    def assert_same(self, found, expected) -> None:
+        self.assertEqual(list(found), list(expected))
+        for key, value in expected.items():
+            if isinstance(value, dict):
+                self.assert_same(found[key], value)
+            elif isinstance(value, torch.Tensor):
+                self.assertEqual(found[key].dtype, value.dtype)
+                self.assertTrue(torch.equal(found[key], value), key)
+            else:
+                self.assertEqual(found[key], value)
+
+    def test_the_item_with_this_name(self) -> None:
+        for number, name in enumerate("abc"):
+            self.write(name, label=[number], group=[number])
+        folder = self.folder
+        link = folder.parent / f"{folder.name}_link"
+        link.symlink_to(folder)
+        self.addCleanup(link.unlink)
+        for columns in (FAIR, SURVIVAL):
+            dataset = self.dataset(columns, base_label=1)
+            for args in (("b.h5",), (Path("b.h5"),), (folder / "b.h5",), ("b.h5", str(folder) + "/."), ("b.h5", link)):
+                with self.subTest(columns=columns, args=args):
+                    self.assert_same(dataset.get_item_on_slide_name(*args), dataset[1])
+            self.assertEqual(len(dataset.read_hdf5(dataset.slides[1])), 6 if columns is SURVIVAL else 4)
+
+    def test_a_file_outside_the_dataset_has_no_index(self) -> None:
+        self.write("a", label=[1])
+        dataset = self.dataset()
+        inside = self.folder / "other"
+        inside.mkdir()
+        shutil.copy(dataset.slides[0], inside / "a.h5")
+        self.write("later", label=[2])  # in the same folder, but written after the dataset was made
+        for args, label in (("a.h5", inside), 1), (("other/a.h5",), 1), (("later.h5",), 2):
+            with self.subTest(args=args):
+                item = dataset.get_item_on_slide_name(*args)
+                self.assertIsNone(item["index"])
+                self.assertEqual((item["slide_name"], item["labels"].tolist()), (Path(args[0]).name, [label]))
+
+    def test_a_file_can_be_read_after_the_folder_was_renamed(self) -> None:
+        old, new = self.folder / "old", self.folder / "new"
+        old.mkdir()
+        self.write("old/a", label=[1])
+        dataset = FeatureDatasetHDF5(str(old), dict(COLUMNS))
+        old.rename(new)
+        item = dataset.get_item_on_slide_name("a.h5", new)
+        self.assertIsNone(item["index"])
+        self.assertEqual(item["labels"].tolist(), [1])
+
+    def test_a_subclass_gives_the_same_item_by_name(self) -> None:
+        class Changed(FeatureDatasetHDF5):
+            def __getitem__(self, i):
+                item = super().__getitem__(i)
+                item["features"]["features"] += 5
+                return item
+
+        class Longer(FeatureDatasetHDF5):
+            def read_hdf5(self, h5_path):
+                return (*super().read_hdf5(h5_path), "extra")
+
+            def __getitem__(self, i):
+                return {"extra": self.read_hdf5(self.slides[i])[-1], "index": i}
+
+        for name in "ab":
+            self.write(name, label=[1])
+        outside = self.folder / "other"
+        outside.mkdir()
+        shutil.copy(self.folder / "b.h5", outside)
+        changed, longer = (cls(str(self.folder), dict(COLUMNS)) for cls in (Changed, Longer))
+        self.assert_same(changed.get_item_on_slide_name("b.h5"), changed[1])
+        self.assertEqual(changed.get_item_on_slide_name("b.h5")["features"]["features"].unique().tolist(), [5])
+        self.assertEqual(changed.get_item_on_slide_name("b.h5", outside)["features"]["features"].unique().tolist(), [0])
+        self.assertEqual(longer.get_item_on_slide_name("b.h5"), {"extra": "extra", "index": 1})
+        with self.assertRaisesRegex(ValueError, "not in the dataset.*4 or 6 values"):
+            longer.get_item_on_slide_name("b.h5", outside)
+
+
 class TestLabels(FeatureFiles):
     def readers(self, dataset):
         """Every public way to read the labels of the first slide."""
         return {
             "item": lambda: dataset[0]["labels"],
-            "by name": lambda: dataset.get_item_on_slide_name("a.h5")[1],
+            "by name": lambda: dataset.get_item_on_slide_name("a.h5")["labels"],
             "get_labels": dataset.get_labels,
             "distribution": dataset.get_label_distribution,
         }
@@ -111,11 +189,21 @@ class TestLabels(FeatureFiles):
                     item = dataset[0]
                     self.assertEqual(item["labels"].tolist(), [expected])
                     self.assertEqual(item["labels"].dtype, expected_dtype)
-                    # Neither groups nor the stored labels are shifted.
+                    # Groups are not shifted.
                     self.assertEqual(item["labels_group"].tolist(), [value])
                     self.assertEqual(item["labels_group"].dtype, torch.from_numpy(np.zeros(1, dtype)).dtype)
-                    self.assertEqual(dataset.get_labels().tolist(), [value])
-                    self.assertEqual(dataset.get_labels().dtype, np.dtype(dtype))
+                    self.assertEqual(dataset.get_labels("labels_group").tolist(), [value])
+                    self.assertEqual(dataset.get_labels().tolist(), [expected])
+                    # Without base_label the labels are as stored.
+                    self.assertEqual(
+                        dataset.get_labels().dtype,
+                        np.dtype(np.int64 if base_label and dtype != "float32" else dtype),
+                    )
+                    (values, counts), labels = dataset.get_label_distribution()
+                    self.assertEqual((values.tolist(), counts.tolist(), labels.tolist()), ([expected], [1], [expected]))
+                    counts, labels = dataset.get_label_distribution(["labels", "labels_group"])
+                    self.assertEqual(counts.index.tolist(), [(expected, value)])
+                    self.assertEqual(labels.tolist(), [[expected, value]])
                     self.assertEqual(dataset.n_groups, 1)
 
     def test_one_label_per_row(self) -> None:

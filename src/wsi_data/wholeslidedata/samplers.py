@@ -128,8 +128,9 @@ class MultiResSampleSampler(SampleSampler):
         :param batch_shape: a BatchShape of `wholeslidedata` with the spacings as pairs (name, µm per pixel), one of
             them named "target", and the shapes (width, height, channels). The shape of "target" is used for all
             spacings.
-        :param sample_callbacks: objects called after reading, once for each spacing, with its tile and the dictionary
-            of all masks; they return both. They also need a `reset` method.
+        :param sample_callbacks: objects called after reading, once for each spacing, with its tile and the masks of all
+            spacings, as a dictionary {name: mask}; they return both. A callback that changes the masks does this once
+            for each spacing. They also need a `reset` method.
         """
         self._batch_shape = batch_shape
         self._patch_sampler = patch_sampler
@@ -270,11 +271,6 @@ class RandomOneTimeAnnotationSampler(AnnotationSampler):
         :param seed: seed of the random order
         """
         super().__init__(counts_per_label=counts_per_label, seed=seed)
-        self._counters = {label: 0 for label in self._counts_per_label.keys()}
-        self._counts = {
-            label: list(range(self._counts_per_label[label]))
-            for label in self._counts_per_label.keys()
-        }
         self.reset()
 
     def _next(self, label):
@@ -297,10 +293,10 @@ class RandomOneTimeAnnotationSampler(AnnotationSampler):
 
     def reset(self):
         """
-        Start the random numbers again from the seed. Annotations that were used stay used: create a new sampler to use
-        them again.
+        Start again with all annotations, in the same random order.
         """
         self.set_seed()
+        self._counts = {label: list(range(count)) for label, count in self._counts_per_label.items()}
 
 
 class OrderedLabelOneTimeSampler(LabelSampler):
@@ -380,11 +376,11 @@ class BatchOneTimeReferenceSampler(BatchReferenceSampler):
 
     def __len__(self):
         """
-        The number of annotations, not of batches. It needs a label sampler that has a length, such as
-        OrderedLabelOneTimeSampler.
+        The number of batches, also after some were used. The last one can be shorter. It needs a label sampler that
+        has a length, such as OrderedLabelOneTimeSampler.
         """
         try:
-            return len(self._label_sampler)
+            return -(-len(self._label_sampler) // self._batch_size)
         except AttributeError:
             return None
 

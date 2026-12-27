@@ -1,4 +1,7 @@
 """Small helper functions used by several modules."""
+from numbers import Real
+
+
 def to_tuple(x, shape=3):
     """
     Repeat a single value. The result is a list, not a tuple.
@@ -13,6 +16,16 @@ def to_tuple(x, shape=3):
         return [
             x,
         ] * shape
+
+
+def is_number(x):
+    """
+    Whether x is one whole or decimal number, also of NumPy. True and False are not numbers here.
+
+    :param x: any object
+    :return: True or False
+    """
+    return isinstance(x, Real) and not isinstance(x, bool)
 
 
 def check_resolution_names(names):

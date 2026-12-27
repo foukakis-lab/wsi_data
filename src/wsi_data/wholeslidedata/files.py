@@ -14,7 +14,7 @@ class MultiResWholeSlideImageFile(WholeSlideImageFile):
     :param path: path of the slide file. The extension must be one that `wholeslidedata` knows, such as ".tif", ".svs"
         or ".ndpi"; otherwise there is a KeyError.
     :param image_backend: library that reads the slide, such as "openslide", or a backend class of `wholeslidedata`.
-        Always give it: without it, `open` fails.
+        "openslide" by default.
     """
 
     def open(self):
@@ -25,7 +25,7 @@ class MultiResWholeSlideImageFile(WholeSlideImageFile):
         """
         return MultiResWholeSlideImage(
             self.path,
-            self._image_backend,
+            self._image_backend or "openslide",
         )
 
 
@@ -40,7 +40,7 @@ class MyWholeSlideImageFile(WholeSlideImageFile):
     :param path: path of the slide file. The extension must be one that `wholeslidedata` knows, such as ".tif", ".svs"
         or ".ndpi"; otherwise there is a KeyError.
     :param image_backend: library that reads the slide, such as "openslide", or a backend class of `wholeslidedata`.
-        Always give it: without it, `open` fails.
+        "openslide" by default.
     """
 
     def open(self):
@@ -51,5 +51,5 @@ class MyWholeSlideImageFile(WholeSlideImageFile):
         """
         return MyWholeSlideImage(
             self.path,
-            self._image_backend,
+            self._image_backend or "openslide",
         )

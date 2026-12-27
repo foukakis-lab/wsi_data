@@ -365,6 +365,8 @@ class TestMessages(unittest.TestCase):
                     {}, {"private": 0.5}, {"target": 0.5}, {"target": 0.5, "context": None}, {"target": 0.5, "context": "1"},
                     {"target": 0.5, "context": 0.5, "private": 0.5},
                 )),
+                *(("from 0 to 1", filters(tissue_percentage={"target": 0.5, "context": limit}), data)
+                  for limit in (50, -0.1)),
                 ("type", filters(tissue_percentage=0.5), data),
                 ("whole number", {"spacings": {"target": 0.5}, "filters": {"blurriness_threshold": {"target": 50.0}}}, data),
                 *(("no filter", {"filters": found}, data) for found in (

@@ -156,7 +156,14 @@ class ReplaceBackgroundColor(ImageOnlyTransform):
         :param img: image with the channels last (H,W,C)
         :param params: values from albumentations, not used
         :return: a changed copy, as uint8
+        :raises ValueError: if a colour and the image have different numbers of channels
         """
+        for color in (self.old_color, self.new_color):
+            if len(color) != img.shape[-1]:
+                raise ValueError(
+                    f"The colour {color} has {len(color)} values, but the image of shape {img.shape} has "
+                    f"{img.shape[-1]} channels (its last dimension)"
+                )
         return np.array(
             replace_pixels(img, old_color=self.old_color, new_color=self.new_color)
         ).astype(np.uint8)

@@ -26,6 +26,7 @@ from wsi_data.datasets.wsi_datasets import Single_WSI_Dataset
 from wsi_data.wholeslidedata import utils
 from wsi_data.wholeslidedata.callbacks import AnnotationMaskSampler, MaskedTiledAnnotationCallback
 from wsi_data.wholeslidedata.files import MultiResWholeSlideImageFile, MyWholeSlideImageFile
+from wsi_data.wholeslidedata.samplers import RandomOneTimeAnnotationSampler
 from wsi_data.wholeslidedata.wholeslideimage import MultiResWholeSlideImage, MyWholeSlideImage
 
 # By extension in the order of EXTENSIONS, then in natural order.
@@ -359,6 +360,34 @@ class TestTileMasks(SlideFolder):
         found = self.masks(*shapes, callbacks=[self.tiling("two")])  # no tile at all; `one` is kept as it is
         self.assertEqual(list(found), [(200, 200)])
         self.assert_mask(found[200, 200], ((0, 0, 99, 99), 1), ((10, 10, 20, 20), 2))
+
+    def test_the_length_is_the_number_of_batches(self) -> None:
+        _, references = self.samplers({"s1": [("one", box(0, 0, 500, 100))]}, (self.tiling(),))
+        for batch_size, expected in ((1, [1] * 5), (2, [2, 2, 1]), (5, [5]), (8, [5])):
+            with self.subTest(batch_size=batch_size):
+                references._batch_size = batch_size
+                references.reset()
+                sizes = [len(references.batch()) for _ in range(len(references))]
+                self.assertEqual(sizes, expected)
+                self.assertEqual(references.batch(), [])
+                self.assertEqual(len(references), len(expected))
+
+    def test_reset_brings_back_all_random_annotations(self) -> None:
+        counts = {"one": 6, "two": 3}
+        sampler = RandomOneTimeAnnotationSampler(counts, seed=5)
+
+        def read(number=99) -> list:
+            return [next(sampler)(label) for label, count in counts.items() for _ in range(min(number, count))]
+
+        first = read()
+        self.assertEqual((sorted(first[:6]), sorted(first[6:])), (list(range(6)), list(range(3))))
+        self.assertEqual([next(sampler)(label) for label in counts], [None, None])
+        sampler.reset()
+        self.assertEqual(read(), first)
+        sampler.reset()
+        read(2)
+        sampler.reset()  # also in the middle of a pass
+        self.assertEqual(read(), first)
 
     def test_a_callback_for_each_label(self) -> None:
         shapes = ("one", self.SQUARE), ("two", box(200, 200, 300, 250))

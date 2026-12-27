@@ -13,7 +13,7 @@ from wsi_data.wholeslidedata.wholeslideimage import MultiResWholeSlideImage, MyW
 
 DOWNSAMPLINGS = [1.0, 2.0, 4.0, 8.0]
 SPACINGS = [0.25, 0.5, 1.0, 2.0]
-WARNING = "spacing {} outside margin (0.3%) for [0.25, 0.5, 1.0, 2.0], returning left bisected spacing."
+WARNING = "spacing {} outside margin (30%) for [0.25, 0.5, 1.0, 2.0], returning left bisected spacing."
 
 
 def slide_pixels(x: int, y: int, width: int, height: int, level: int) -> np.ndarray:

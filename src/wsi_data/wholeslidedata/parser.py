@@ -92,3 +92,27 @@ class QuPathAnnotationParser(qupath.QuPathAnnotationParser):
                 stacklevel=2,
             )
         return features
+
+
+class _CheckedQuPathAnnotationParser(QuPathAnnotationParser):
+    """Raises a clear error if nothing is left to use; WholeSlideAnnotation fails later with an unclear one."""
+
+    def parse_unchecked(self, path, spacing=None):
+        return super().parse(path, spacing)
+
+    def parse(self, path, spacing=None):
+        annotations = self.parse_unchecked(path, spacing)
+        if not annotations:
+            wanted = "" if self._labels is None else f" with the labels {self._labels.names}"
+            if self._callbacks and self._has_outlines(path):
+                raise ValueError(f"{path} has annotations{wanted}, but none has room for a tile")
+            raise ValueError(f"{path} has no annotations{wanted}")
+        return annotations
+
+    def _has_outlines(self, path):
+        """Whether there are annotations before the callbacks. They were already read once, with any warnings."""
+        if self._empty_file(path):
+            return False
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return any(True for _ in self._parse(path))
