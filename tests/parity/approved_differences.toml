@@ -1226,3 +1226,33 @@ actual = "'ok'"
 reason = "The blur limit for one spacing can be a decimal number; it was refused before."
 step = "S56"
 approved = 2026-12-27
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_item_on_slide_name_explicit_dir.result"
+expected = "({'features': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (5, 6) sha256:f522619a5e710456db86f1a617b0fa8560f54668beadc6e7c3851ddad353d2f9, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [5, 6]}}, {'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]}, {'__type__': 'torch.Tensor', 'data': ndarray <f4 (5, 2) sha256:bafaa9576ed29237fefb786b738253caaefba0b76af5f3b4492ebf7b853db542, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [5, 2]}, {'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]})"
+actual = "{'coords': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (5, 2) sha256:bafaa9576ed29237fefb786b738253caaefba0b76af5f3b4492ebf7b853db542, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [5, 2]}, 'features': {'features': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (5, 6) sha256:f522619a5e710456db86f1a617b0fa8560f54668beadc6e7c3851ddad353d2f9, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [5, 6]}}, 'index': 2, 'labels': {'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]}, 'labels_group': {'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]}, 'slide_name': 'slide_2.h5'}"
+reason = "The result is the dictionary of an item; it was the tuple of read_hdf5."
+step = "S57"
+approved = 2026-12-27
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_item_on_slide_name_path.result"
+expected = "({'features': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 6) sha256:fd3b0fc8a5903df954cfcdaaff8cbd9fe906f0d3d1287a6a58eb1aecc82669ba, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 6]}}, {'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:7c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b8, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]}, {'__type__': 'torch.Tensor', 'data': ndarray <f4 (1, 2) sha256:7c8e9e654585093fe245e490010889af419e1023882a4110ddfc3d53ce48721e, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [1, 2]}, {'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:7c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b8, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]})"
+actual = "{'coords': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (1, 2) sha256:7c8e9e654585093fe245e490010889af419e1023882a4110ddfc3d53ce48721e, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [1, 2]}, 'features': {'features': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (3, 6) sha256:fd3b0fc8a5903df954cfcdaaff8cbd9fe906f0d3d1287a6a58eb1aecc82669ba, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [3, 6]}}, 'index': 1, 'labels': {'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:7c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b8, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]}, 'labels_group': {'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:7c9fa136d4413fa6173637e883b6998d32e1d675f88cddff9dcbcf331820f4b8, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]}, 'slide_name': 'slide_1.h5'}"
+reason = "The result is the dictionary of an item; it was the tuple of read_hdf5."
+step = "S57"
+approved = 2026-12-27
+
+[[difference]]
+case = "C-H5-01"
+trials = ["seed0_a", "seed0_b", "seed1"]
+path = "output.get_item_on_slide_name_str.result"
+expected = "({'features': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (4, 6) sha256:eff543af94cc7b8ac6f33dfdd6133574a105979b7cecb7fb5a7cfa52ed859b01, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [4, 6]}}, {'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]}, {'__type__': 'torch.Tensor', 'data': ndarray <f4 (4, 2) sha256:9abc95fa0969107aaf31bf611cc33242a5b2f9f62f4ab41e820aba4c63845137, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [4, 2]}, {'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]})"
+actual = "{'coords': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (4, 2) sha256:9abc95fa0969107aaf31bf611cc33242a5b2f9f62f4ab41e820aba4c63845137, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [4, 2]}, 'features': {'features': {'__type__': 'torch.Tensor', 'data': ndarray <f4 (4, 6) sha256:eff543af94cc7b8ac6f33dfdd6133574a105979b7cecb7fb5a7cfa52ed859b01, 'device': 'cpu', 'dtype': 'torch.float32', 'requires_grad': False, 'shape': [4, 6]}}, 'index': 0, 'labels': {'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]}, 'labels_group': {'__type__': 'torch.Tensor', 'data': ndarray <i8 (1,) sha256:af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc, 'device': 'cpu', 'dtype': 'torch.int64', 'requires_grad': False, 'shape': [1]}, 'slide_name': 'slide_0.h5'}"
+reason = "The result is the dictionary of an item; it was the tuple of read_hdf5."
+step = "S57"
+approved = 2026-12-27

@@ -325,16 +325,30 @@ class FeatureDatasetHDF5(Dataset):
 
     def get_item_on_slide_name(self, slide_name: Union[str, Path], _data_dir=None):
         """
-        Read the file with this name.
+        Read the file with this name. For a slide of the dataset, this is the same as `dataset[number]`.
 
         :param slide_name: file name, with its extension
         :param _data_dir: folder of the file; the folder of the dataset by default
-        :return: the tuple of `read_hdf5`, not the dictionary of an item
+        :return: a dictionary, see the class. `index` is the number of the item, or None for a file that is not in the
+            dataset; the collate functions need a number. For such a file, changes that a subclass makes in
+            `__getitem__` are not applied.
+        :raises KeyError: if a required column is missing
+        :raises ValueError: if a stored label is text, empty or a link, or a subclass has a `read_hdf5` that returns
+            another number of values, for a file that is not in the dataset
         """
         if _data_dir is None:
             _data_dir = self.data_dir
         h5_path = os.path.join(_data_dir, slide_name)
-        return self.read_hdf5(h5_path)
+        path = Path(h5_path)
+        if path.exists():
+            for i, slide in enumerate(map(Path, self.slides)):
+                # The folder of the dataset can be gone, for example renamed.
+                if slide.name == path.name and slide.parent.is_dir() and slide.parent.samefile(path.parent):
+                    return self[i]
+        item = self._read_item(h5_path, None)
+        if item is None:
+            raise ValueError(f"{h5_path} is not in the dataset, and read_hdf5 does not return the 4 or 6 values of an item")
+        return item
 
     def get_item(self, i: int):
         """
@@ -354,7 +368,9 @@ class FeatureDatasetHDF5(Dataset):
         :raises KeyError: if a required column is missing
         :raises ValueError: if a stored label is text, empty or a link
         """
-        h5_path = self.slides[i]
+        return self._read_item(self.slides[i], i)
+
+    def _read_item(self, h5_path, index):
         data = self.read_hdf5(h5_path)
         if len(data) == 4:
             features, label, coords, label_group = data
@@ -364,7 +380,7 @@ class FeatureDatasetHDF5(Dataset):
                 "labels_group": label_group,
                 "slide_name": Path(h5_path).name,
                 "coords": coords,
-                "index": i,
+                "index": index,
             }
         elif len(data) == 6:
             features, label, survtime, event, coords, label_group = data
@@ -376,7 +392,7 @@ class FeatureDatasetHDF5(Dataset):
                 "event": event,
                 "slide_name": Path(h5_path).name,
                 "coords": coords,
-                "index": i,
+                "index": index,
             }
 
     def __len__(self):
