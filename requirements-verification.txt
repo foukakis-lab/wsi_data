@@ -38,7 +38,7 @@ pyyaml==6.0.5
 rtree==1.4.1
 scikit-image==0.26.0
 scipy==1.17.1
-setuptools==79.0.1
+setuptools==84.2.1
 shapely==2.2.0
 simsimd==6.5.16
 sourcelib==0.0.4
