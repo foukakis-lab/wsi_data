@@ -18,8 +18,8 @@ There they run on the installed package, not on the source folder.
 - `pyproject.toml` gives the oldest and newest versions that are allowed. The tests were run with both ends. After
   changing a limit, run them again with the oldest versions: `uv pip install --resolution lowest-direct ".[openslide-bin,test]"`. With the reference files,
   three comparison tests fail there, only because older packages word a message or name a type differently.
-- `he_preprocessing` and `wholeslidedata` are installed from fixed Git commits. `he_preprocessing` is not on PyPI, and
-  the version of `wholeslidedata` there is older.
+- `he_preprocessing` is installed from a Git tag and `wholeslidedata` from a fixed Git commit. `he_preprocessing` is not
+  on PyPI, and the version of `wholeslidedata` there is older.
 - `requirements-verification.txt` has the exact versions of one tested environment (macOS on ARM, Python 3.11). Use it
   with `pip install -c requirements-verification.txt .` to repeat that environment. It is not needed for a normal
   installation.

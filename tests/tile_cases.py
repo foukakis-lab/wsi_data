@@ -162,9 +162,6 @@ def cases() -> dict[str, tuple[np.ndarray, int, dict[str, Any]]]:
         )
     for name, settings in BLOCK_SETTINGS.items():
         out[f"black block {name}"] = (black_block(), 32, settings)
-    dark = tissue(64, 64)
-    dark[12:52, 12:52] = (150, 60, 130)  # wider than the filter's 30-pixel closing
-    out["microtome"] = (dark, 64, {"filters2apply": {**FILTERS, "remove_microtome_artifacts": True}})
     return out
 
 

@@ -94,8 +94,8 @@ class Single_WSI_Dataset(Dataset):
             additional_targets={"context": "image", "context_mask": "mask"} (masks only for segmentation).
             One resolution without masks also accepts any function of the image. A transform that moves pixels
             must support masks: SelectiveChannelTransform, or a custom one for images only, leaves them in place.
-        :param filters2apply: settings of the image filters of he_preprocessing, which run before the transform. All 15
-            settings of its FilterConfig are needed.
+        :param filters2apply: settings of the image filters of he_preprocessing, which run before the transform. All 14
+            required settings of its FilterConfig are needed.
         :param blurriness_threshold: tiles whose variance of the Laplacian is below this value are blurry. One number
             for one spacing, a dictionary by name for several. None turns the check off.
         :param bluriness_mode: None uses the variance of the whole tile, "masked" only that of the tissue. "normalized"
